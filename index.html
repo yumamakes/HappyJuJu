@@ -212,6 +212,15 @@ textarea{width:100%;min-height:84px;font-size:.8rem;font-family:ui-monospace,Men
 .vol{display:flex;align-items:center;gap:10px;margin-top:6px}
 .vol svg{width:26px;height:26px;flex:none}
 .vol input{flex:1;accent-color:var(--ink);height:28px;margin:0}
+.timerwrap{position:relative;flex:none;display:grid}
+.timerpop{position:absolute;bottom:calc(100% + 10px);right:-20px;width:124px;background:var(--chip);border:1px solid var(--line);border-radius:16px;padding:12px 10px;box-shadow:0 8px 24px rgba(0,0,0,.35);z-index:5;text-align:center}
+.timerpop strong{display:block;font-weight:600;margin-bottom:8px;font-variant-numeric:tabular-nums}
+.trow{display:flex;gap:6px;height:270px}
+.tslot{width:44px;position:relative;flex:none}
+/* a horizontal slider turned upright: longest time at the top, Off at the bottom */
+.tslot input{position:absolute;left:50%;top:50%;width:270px;height:28px;margin:0;transform:translate(-50%,-50%) rotate(-90deg);accent-color:var(--accent)}
+#timer-ticks{list-style:none;margin:0;padding:8px 0;flex:1;display:flex;flex-direction:column-reverse;justify-content:space-between;font-size:.75rem;color:var(--muted);text-align:left;font-variant-numeric:tabular-nums}
+#timer-ticks li{line-height:1}
 #mini-down{margin-left:-13px}   /* halves the visible space between the timer and the triangle */
 #mini-up{display:none}
 .vol #play{margin:0}
@@ -228,9 +237,18 @@ nav button[aria-current="page"]{color:var(--accent)}
   <div class="col">
     <div class="mixrow">
       <div class="chips" id="chips" aria-label="Sounds in your mix"></div>
-      <button class="round" id="timer" type="button" aria-label="Sleep timer, off">
+      <span class="timerwrap">
+        <button class="round" id="timer" type="button" aria-expanded="false" aria-controls="timer-pop" aria-label="Sleep timer, off">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4M10 3h4"/></svg><span id="timer-txt"></span>
       </button>
+        <div class="timerpop" id="timer-pop" hidden>
+          <strong id="timer-val">Off</strong>
+          <div class="trow">
+            <div class="tslot"><input id="timer-range" type="range" min="0" max="9" step="1" value="0" aria-label="Sleep timer length"></div>
+            <ol id="timer-ticks" aria-hidden="true"></ol>
+          </div>
+        </div>
+      </span>
       <button class="round" id="mini-down" type="button" aria-label="Show less: volume and play only"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 9h12l-6 8z"/></svg></button>
     </div>
     <div class="vol">
@@ -301,7 +319,7 @@ const last=load(K_LAST,null);
 const state={mix:last?cleanMix(last.mix):{...STARTERS[0].mix},master:last&&last.master>=0&&last.master<=1?last.master:.6,multi:!!(last&&last.multi),spec:!!(last&&last.spec),mini:!!(last&&last.mini)};
 let saves=load(K_SAVES,[]);if(!Array.isArray(saves))saves=[];
 let playing=false,timerEnd=0;
-const TIMER_STEPS=[0,15,30,60];let timerStep=0;
+const TIMER_STEPS=[0,5,10,15,20,30,45,60,120,500];   // minutes; 0 is off
 
 /* ---------- audio engine: every sound is generated here, no audio files ---------- */
 let ctx=null,master=null;const live={},bufs={};
@@ -553,19 +571,26 @@ $("master").value=state.master;
 $("master").addEventListener("input",e=>{state.master=+e.target.value;if(ctx&&playing)master.gain.setTargetAtTime(curve(state.master),ctx.currentTime,.03);remember()});
 
 /* sleep timer: Off, 15, 30, 60 minutes, then a slow fade out */
-$("timer").addEventListener("click",()=>{
-  timerStep=(timerStep+1)%TIMER_STEPS.length;
-  timerEnd=TIMER_STEPS[timerStep]?Date.now()+TIMER_STEPS[timerStep]*60000:0;renderTimer();
+const timerLabel=m=>m?m+" min":"Off";
+$("timer-ticks").innerHTML=TIMER_STEPS.map(m=>"<li>"+(m||"Off")+"</li>").join("");
+function timerPop(open){$("timer-pop").hidden=!open;$("timer").setAttribute("aria-expanded",open);if(open)$("timer-range").focus()}
+$("timer").addEventListener("click",()=>timerPop($("timer-pop").hidden));
+$("timer-range").addEventListener("input",e=>{
+  const m=TIMER_STEPS[+e.target.value];
+  timerEnd=m?Date.now()+m*60000:0;$("timer-val").textContent=timerLabel(m);renderTimer();
 });
+document.addEventListener("pointerdown",e=>{if(!$("timer-pop").hidden&&!e.target.closest(".timerwrap"))timerPop(false)});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("timer-pop").hidden){timerPop(false);$("timer").focus()}});
 function renderTimer(){
   const left=timerEnd?Math.max(0,Math.ceil((timerEnd-Date.now())/1000)):0;
   $("timer").classList.toggle("on",!!timerEnd);
-  $("timer-txt").textContent=timerEnd?Math.floor(left/60)+":"+String(left%60).padStart(2,"0"):"";
+  const pad=n=>String(n).padStart(2,"0");
+  $("timer-txt").textContent=!timerEnd?"":left>=3600?Math.floor(left/3600)+"h "+pad(Math.floor(left%3600/60)):Math.floor(left/60)+":"+pad(left%60);
   $("timer").setAttribute("aria-label","Sleep timer, "+(timerEnd?Math.ceil(left/60)+" minutes left":"off"));
 }
 setInterval(()=>{
   if(!timerEnd)return;
-  if(Date.now()>=timerEnd){timerEnd=0;timerStep=0;if(playing)pause(1.5)}
+  if(Date.now()>=timerEnd){timerEnd=0;$("timer-range").value=0;$("timer-val").textContent="Off";if(playing)pause(1.5)}
   renderTimer();
 },1000);
 
@@ -882,7 +907,7 @@ function renderMini(){
   document.body.classList.toggle("mini",state.mini);
   if(state.mini)$("mini-up").before($("play"));else document.querySelector("nav").appendChild($("play"));
 }
-$("mini-down").addEventListener("click",()=>{state.mini=true;renderMini();remember();$("mini-up").focus()});
+$("mini-down").addEventListener("click",()=>{timerPop(false);state.mini=true;renderMini();remember();$("mini-up").focus()});
 $("mini-up").addEventListener("click",()=>{state.mini=false;renderMini();remember();$("mini-down").focus()});
 renderMini();
 
