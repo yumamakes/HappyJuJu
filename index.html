@@ -87,10 +87,11 @@ h2{font-size:1.25rem;font-weight:600;margin:26px 0 2px;text-wrap:balance}
   </div>
   <div class="starters" id="starters"></div>
   <div id="sections"></div>
-  <div id="specrow" style="margin-top:28px">
+  <div id="specrow">
     <div class="phead" style="margin:0 0 10px">
       <label for="spec" style="flex:1">Spectrogram of this mix</label>
       <button class="switch" id="spec" type="button" role="switch" aria-checked="false"></button>
+      <button class="round" id="pin" type="button" aria-pressed="false" aria-label="Pin the spectrogram above the menu" title="Pin the spectrogram above the menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6l-1 6 3 3v2H7v-2l3-3zM12 15v6"/></svg></button>
     </div>
     <canvas class="spec" id="sg-live" width="720" height="260" role="img" aria-label="Spectrogram of the current mix" hidden></canvas>
   </div>
@@ -196,6 +197,15 @@ textarea{width:100%;min-height:84px;font-size:.8rem;font-family:ui-monospace,Men
 </main>
 
 <style>
+#specrow{margin-top:28px}
+#pin{width:36px;height:36px;color:var(--muted)}
+#pin svg{width:22px;height:22px}
+#pin[aria-pressed="true"]{color:var(--accent)}
+#pin[aria-pressed="true"] svg{fill:currentColor}
+/* pinned: the spectrogram row leaves the scrolling page and sits just above the bottom menu */
+#specdock{flex:none}
+#specdock #specrow{margin:0 auto;max-width:540px;padding:6px 20px 8px}
+#specdock .spec{height:96px}
 .mixbar{background:var(--panel);border-radius:22px 22px 0 0;padding-top:12px;padding-bottom:8px;flex:none}
 .mixrow{display:flex;align-items:center;gap:10px}
 .chips{flex:1;display:flex;gap:6px;overflow-x:auto;min-width:0;scrollbar-width:none;align-items:center;min-height:44px}
@@ -233,6 +243,7 @@ nav button{flex:1;background:none;border:0;padding:10px 0 9px;color:var(--muted)
 nav svg{width:26px;height:26px}
 nav button[aria-current="page"]{color:var(--accent)}
 </style>
+<div id="specdock"></div>
 <div class="mixbar">
   <div class="col">
     <div class="mixrow">
@@ -316,7 +327,7 @@ function store(key,val){try{localStorage.setItem(key,JSON.stringify(val))}catch(
 function cleanMix(m){const out={};if(m&&typeof m==="object")for(const id in m)if(BY_ID[id]){const v=+m[id];if(v>=0&&v<=1)out[id]=v}return out}
 
 const last=load(K_LAST,null);
-const state={mix:last?cleanMix(last.mix):{...STARTERS[0].mix},master:last&&last.master>=0&&last.master<=1?last.master:.6,multi:!!(last&&last.multi),spec:!!(last&&last.spec),mini:!!(last&&last.mini)};
+const state={mix:last?cleanMix(last.mix):{...STARTERS[0].mix},master:last&&last.master>=0&&last.master<=1?last.master:.6,multi:!!(last&&last.multi),spec:!!(last&&last.spec),mini:!!(last&&last.mini),pin:!!(last&&last.pin)};
 let saves=load(K_SAVES,[]);if(!Array.isArray(saves))saves=[];
 let playing=false,timerEnd=0;
 const TIMER_STEPS=[0,5,10,15,20,30,45,60,120,500];   // minutes; 0 is off
@@ -497,7 +508,7 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden&&playing&&
 /* ---------- interface ---------- */
 const $=id=>document.getElementById(id);
 function say(t){$("msg").textContent=t}
-function remember(){store(K_LAST,{mix:state.mix,master:state.master,multi:state.multi,spec:state.spec,mini:state.mini})}
+function remember(){store(K_LAST,{mix:state.mix,master:state.master,multi:state.multi,spec:state.spec,mini:state.mini,pin:state.pin})}
 
 $("starters").innerHTML=STARTERS.map((s,i)=>'<button type="button" data-i="'+i+'"><span>'+svg(s.icon)+'</span>'+s.name+'</button>').join("");
 /* Combine off: a preset replaces the mix. Combine on: a preset adds its sounds, and tapping it again takes them out,
@@ -778,6 +789,13 @@ $("clip-file").addEventListener("change",async e=>{const f=e.target.files[0];if(
 function renderSpecSwitch(){$("spec").setAttribute("aria-checked",state.spec);$("sg-live").hidden=!state.spec}
 $("spec").addEventListener("click",()=>{state.spec=!state.spec;renderSpecSwitch();remember();if(state.spec){refreshResearch();$("sg-live").scrollIntoView({block:"nearest",behavior:"smooth"})}});
 renderSpecSwitch();if(state.spec)refreshResearch();
+function renderPin(){$("pin").setAttribute("aria-pressed",state.pin);(state.pin?$("specdock"):$("view-sounds")).appendChild($("specrow"))}
+$("pin").addEventListener("click",()=>{
+  state.pin=!state.pin;
+  if(state.pin&&!state.spec){state.spec=true;renderSpecSwitch();refreshResearch()}   // pinning shows the spectrogram
+  renderPin();remember();$("pin").focus();
+});
+renderPin();
 
 /* ---------- phone horn: view and download the STL files and the printing instructions ---------- */
 const HORN_FILES=[
