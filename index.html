@@ -82,6 +82,13 @@ h2{font-size:1.25rem;font-weight:600;margin:26px 0 2px;text-wrap:balance}
   </div>
   <div class="starters" id="starters"></div>
   <div id="sections"></div>
+  <div id="specrow" style="margin-top:28px">
+    <div class="phead" style="margin:0 0 10px">
+      <label for="spec" style="flex:1">Spectrogram of this mix</label>
+      <button class="switch" id="spec" type="button" role="switch" aria-checked="false"></button>
+    </div>
+    <canvas class="spec" id="sg-live" width="720" height="260" role="img" aria-label="Spectrogram of the current mix" hidden></canvas>
+  </div>
 </section>
 
 <style>
@@ -207,13 +214,6 @@ nav button[aria-current="page"]{color:var(--accent)}
 </style>
 <div class="mixbar">
   <div class="col">
-    <div id="specrow">
-      <div class="phead" style="margin:0 0 8px">
-        <label for="spec" style="flex:1">Spectrogram of this mix</label>
-        <button class="switch" id="spec" type="button" role="switch" aria-checked="false"></button>
-      </div>
-      <canvas class="spec" id="sg-live" width="720" height="170" role="img" aria-label="Spectrogram of the current mix" style="margin-bottom:10px" hidden></canvas>
-    </div>
     <div class="mixrow">
       <div class="chips" id="chips" aria-label="Sounds in your mix"></div>
       <button class="round" id="timer" type="button" aria-label="Sleep timer, off">
@@ -737,7 +737,7 @@ $("rec").addEventListener("click",()=>recorder?recorder.stop():startRec());
 $("clip-file").addEventListener("change",async e=>{const f=e.target.files[0];if(f)loadClip(await f.arrayBuffer(),f.name);e.target.value=""});
 
 function renderSpecSwitch(){$("spec").setAttribute("aria-checked",state.spec);$("sg-live").hidden=!state.spec}
-$("spec").addEventListener("click",()=>{state.spec=!state.spec;renderSpecSwitch();remember();if(state.spec)refreshResearch()});
+$("spec").addEventListener("click",()=>{state.spec=!state.spec;renderSpecSwitch();remember();if(state.spec){refreshResearch();$("sg-live").scrollIntoView({block:"nearest",behavior:"smooth"})}});
 renderSpecSwitch();if(state.spec)refreshResearch();
 
 /* ---------- phone horn: view and download the STL files and the printing instructions ---------- */
