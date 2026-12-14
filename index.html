@@ -69,7 +69,7 @@ h2{font-size:1.5rem;font-weight:800;margin:28px 0 4px;text-wrap:balance}
 .starters button[aria-pressed="true"] span{border-color:var(--accent);color:var(--accent)}
 .starters svg{width:50%;height:50%}
 .starters button:active span{color:var(--accent)}
-.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px 16px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px 16px;margin-top:12px}
 .tile{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0}
 .pad{width:100%;aspect-ratio:4/3;max-width:120px;border-radius:20px;border:3px solid transparent;background:var(--tile);
   display:grid;place-items:center;padding:0;transition:background .15s,border-color .15s,color .15s}
@@ -286,9 +286,9 @@ nav button[aria-current="page"]{color:var(--accent)}
 "use strict";
 /* ---------- catalogue ---------- */
 const SECTIONS=[
-  {title:"Steady noise",note:"Fills the frequency band where chewing or voices sit, so they have less to stand out against."},
-  {title:"Rhythm and texture",note:"Irregular clicks and pulses that blur the regular rhythm of chewing."},
-  {title:"Nature",note:"Broad sound with slow, natural movement. Easy to leave on for a long time."}
+  {title:"Steady noise"},
+  {title:"Rhythm and texture"},
+  {title:"Nature"}
 ];
 const SOUNDS=[
   {id:"white",name:"White",sec:0,icon:'<path d="M4 8h16M4 12h16M4 16h16"/>'},
@@ -530,7 +530,7 @@ $("starters").addEventListener("click",e=>{
 $("multi").setAttribute("aria-checked",state.multi);
 $("multi").addEventListener("click",()=>{state.multi=!state.multi;$("multi").setAttribute("aria-checked",state.multi);renderMix();remember()});
 
-$("sections").innerHTML=SECTIONS.map((sec,i)=>'<h2>'+sec.title+'</h2><p class="note">'+sec.note+'</p><div class="grid">'+
+$("sections").innerHTML=SECTIONS.map((sec,i)=>'<h2>'+sec.title+'</h2><div class="grid">'+
   SOUNDS.filter(s=>s.sec===i).map(s=>'<div class="tile" data-id="'+s.id+'"><button class="pad" type="button" aria-pressed="false" aria-label="'+s.name+'">'+svg(s.icon)+
   '</button><span class="lbl">'+s.name+'</span><input type="range" id="vol-'+s.id+'" min="0" max="1" step="0.01" value="0.5" aria-label="'+s.name+' volume"></div>').join("")+'</div>').join("");
 
