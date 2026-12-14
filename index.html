@@ -890,9 +890,15 @@ let installEvt=null;
 const standalone=window.matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
 const iosDevice=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
 let framed=false;try{framed=window.top!==window}catch(e){framed=true}
-if(standalone)$("install").hidden=true;
-window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();installEvt=e});
-window.addEventListener("appinstalled",()=>{installEvt=null;$("install").hidden=true;$("install-msg").hidden=true});
+/* Hidden once installed: when running as the installed app, after the browser reports the install, when this browser
+   remembers an earlier install, or when Chrome lists the installed app. If Chrome offers to install again, the app
+   was removed, so the button comes back. */
+const K_INST="quiet-table-installed-v1";
+function setInstalled(yes){$("install").hidden=yes;if(yes)$("install-msg").hidden=true;store(K_INST,yes)}
+if(standalone)setInstalled(true);else if(load(K_INST,false))$("install").hidden=true;
+window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();installEvt=e;setInstalled(false)});
+window.addEventListener("appinstalled",()=>{installEvt=null;setInstalled(true)});
+try{if(navigator.getInstalledRelatedApps)navigator.getInstalledRelatedApps().then(apps=>{if(apps&&apps.length)setInstalled(true)}).catch(()=>{})}catch(e){}
 $("install").addEventListener("click",async()=>{
   if(installEvt){installEvt.prompt();try{await installEvt.userChoice}catch(e){}installEvt=null;return}
   const msg=$("install-msg");
