@@ -144,11 +144,12 @@ textarea{width:100%;min-height:84px;font-size:.8rem;font-family:ui-monospace,Men
 .filebtn:focus-within{outline:2px solid var(--accent);outline-offset:2px}
 #rmsg,#rsum{font-size:.9rem;margin:10px 0 0;min-height:1.3em}
 #rmsg{color:var(--muted)}
+.hornbtn{display:block;width:100%;padding:0;border:0;border-radius:12px;overflow:hidden;background:#222931}
+.hornbtn img{display:block;width:100%;height:auto}
 .legend{display:flex;gap:16px;font-size:.8rem;color:var(--muted);margin-top:8px}
 .legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
 </style>
 <section id="view-research" class="col" hidden>
-  <div class="row" style="margin-top:18px"><button class="btn ghost" id="horn-open" type="button">Phone Horn</button></div>
   <h2>Chewing clip</h2>
   <p class="note">Record up to 10 seconds close to the sound, or choose a recording. The clip stays on this device and is not saved.</p>
   <div class="row" style="margin:0 0 12px">
@@ -165,6 +166,9 @@ textarea{width:100%;min-height:84px;font-size:.8rem;font-family:ui-monospace,Men
   <canvas class="spec" id="sg-diff" width="720" height="260" role="img" aria-label="Chewing clip with the parts that rise above the mix marked"></canvas>
   <div class="legend"><span><i style="background:#ff9d80"></i>Sticks out</span><span><i style="background:#4f6f69"></i>Under your mix</span></div>
   <p id="rsum" role="status"></p>
+  <h2>Phone Horn</h2>
+  <p class="note">A 3D-printable phone stand with a built-in horn for the speaker. Tap the picture for the 3D view, STL files and printing instructions.</p>
+  <button class="hornbtn" id="horn-open" type="button" aria-label="Open the Phone Horn page"><img src="horn/render.jpg" alt="3D rendering of the phone horn stand" width="690" height="608"></button>
 </section>
 
 <style>
