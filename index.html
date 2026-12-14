@@ -41,7 +41,7 @@ header img{width:56px;height:56px;border-radius:14px;flex:none}
 header h1{font-size:1.6rem;font-weight:600;margin:0;line-height:1.15}
 header p{margin:2px 0 0;color:var(--muted);font-size:.85rem}
 header div{flex:1;min-width:0}
-#install{flex:none;padding:8px 14px}
+#install{color:var(--accent)}
 #install-msg{color:var(--accent);margin-top:4px}
 #install-msg a{color:inherit}
 </style>
@@ -49,7 +49,7 @@ header div{flex:1;min-width:0}
 <header class="col">
   <img src="icon-192.png" alt="" width="56" height="56">
   <div><h1>Happy JuJu</h1><p>Mask chewing and chatter</p><p id="install-msg" hidden></p></div>
-  <button class="btn" id="install" type="button">Install</button>
+  <button class="round" id="install" type="button" aria-label="Install app" title="Install app"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg></button>
 </header>
 
 <style>
