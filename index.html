@@ -1,0 +1,852 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Happy JuJu sound mixer</title>
+<meta name="claude:search" content="Happy JuJu is a background sound mixer that runs in the browser. Tap tiles to layer steady noise, nature sounds and rhythmic textures, set each one's volume, and save named mixes to load again later. Dark slate screen with mint accents with a three-column grid of sound tiles, a mix bar with play, timer and volume, and a Save/Load tab. A Research tab draws the spectrogram of a recorded or uploaded clip beside the spectrogram of the current mix and marks what the mix leaves exposed. A Phone Horn page shows a 3D-printable phone horn stand with STL downloads and printing instructions. Similar to a white noise or ambient sound app; every sound is generated in the page.">
+<meta name="theme-color" content="#393d46">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Happy JuJu">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<style>
+/* Layout idea: one phone-width column; scrolling tile grid above a fixed mix bar and two tabs. Single dark theme by choice. */
+:root{
+  color-scheme:dark;
+  --bg:#393d46; --panel:#41454f; --tile:#64696f; --tile-on:#64696f; --chip:#222931;
+  --ink:#ffffff; --muted:#b9bdc4; --accent:#73ebc8; --accent-ink:#12352b; --line:#565b61;
+  --font:"Avenir Next","Segoe UI Variable","Segoe UI",system-ui,-apple-system,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.4 var(--font);display:flex;flex-direction:column;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);-webkit-tap-highlight-color:transparent}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.col{width:100%;max-width:540px;margin:0 auto;padding:0 20px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+main{flex:1;overflow-y:auto;min-height:0;padding-bottom:20px}
+header{display:flex;align-items:center;gap:12px;padding-top:22px;padding-bottom:6px}
+header img{width:44px;height:44px;border-radius:10px;flex:none}
+header h1{font-size:1.35rem;font-weight:600;margin:0}
+header p{margin:0;color:var(--muted);font-size:.85rem}
+</style>
+<main id="main">
+<header class="col">
+  <img src="icon-192.png" alt="" width="44" height="44">
+  <div><h1>Happy JuJu</h1><p>Layer sounds until chewing and chatter fade into the background.</p></div>
+</header>
+
+<style>
+h2{font-size:1.25rem;font-weight:600;margin:26px 0 2px;text-wrap:balance}
+.note{color:var(--muted);font-size:.85rem;margin:0 0 14px;max-width:46ch}
+.phead{display:flex;align-items:center;gap:10px;margin-top:26px}
+.phead h2{margin:0;flex:1}
+.phead label{font-size:.85rem;color:var(--muted)}
+.switch{flex:none;width:46px;height:26px;border-radius:13px;border:0;padding:3px;background:var(--line);transition:background .15s}
+.switch::after{content:"";display:block;width:20px;height:20px;border-radius:50%;background:var(--ink);transition:transform .15s}
+.switch[aria-checked="true"]{background:var(--accent)}
+.switch[aria-checked="true"]::after{transform:translateX(20px);background:var(--accent-ink)}
+.starters{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-top:12px}
+.starters button{background:none;border:0;padding:0;display:flex;flex-direction:column;align-items:center;gap:5px;font-size:.72rem;line-height:1.2;color:var(--muted);min-width:0}
+.starters span{width:100%;aspect-ratio:1;border-radius:10px;background:var(--tile);color:var(--ink);display:grid;place-items:center;border:3px solid transparent}
+.starters button[aria-pressed="true"]{color:var(--ink)}
+.starters button[aria-pressed="true"] span{border-color:var(--accent);color:var(--accent)}
+.starters svg{width:50%;height:50%}
+.starters button:active span{color:var(--accent)}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px 16px}
+.tile{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0}
+.pad{width:100%;aspect-ratio:1;max-width:120px;border-radius:22px;border:3px solid transparent;background:var(--tile);
+  display:grid;place-items:center;padding:0;transition:background .15s,border-color .15s,color .15s}
+.pad svg{width:44%;height:44%}
+.pad[aria-pressed="true"]{background:var(--tile-on);border-color:var(--accent);color:var(--accent)}
+.lbl{font-size:.82rem;color:var(--muted);text-align:center}
+.tile input{width:84%;max-width:110px;accent-color:var(--accent);visibility:hidden;margin:0;height:22px}
+.tile.on input{visibility:visible}
+.tile.on .lbl{color:var(--ink)}
+</style>
+<section id="view-sounds" class="col">
+  <div class="phead"><h2>Presets</h2>
+    <label for="multi">Combine presets</label>
+    <button class="switch" id="multi" type="button" role="switch" aria-checked="false"></button>
+  </div>
+  <div class="starters" id="starters"></div>
+  <div id="sections"></div>
+</section>
+
+<style>
+.save-row{display:flex;gap:8px;margin-bottom:8px}
+.save-row input,textarea{flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:11px 12px}
+.btn{background:var(--accent);color:var(--accent-ink);border:0;border-radius:12px;padding:11px 16px;font-weight:600}
+.btn.ghost{background:none;color:var(--ink);border:1px solid var(--line);font-weight:500}
+.saved{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.saved li{background:var(--panel);border-radius:16px;padding:12px 14px;display:flex;align-items:center;gap:10px}
+.saved .info{flex:1;min-width:0}
+.saved strong{display:block;font-weight:600;overflow-wrap:anywhere}
+.saved small{color:var(--muted);display:block}
+.saved .btn{padding:8px 14px}
+.empty{color:var(--muted);background:var(--panel);border-radius:16px;padding:16px;margin:0}
+textarea{width:100%;min-height:84px;font-size:.8rem;font-family:ui-monospace,Menlo,Consolas,monospace;resize:vertical}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+#msg{color:var(--muted);font-size:.85rem;min-height:1.3em;margin:8px 0 0}
+</style>
+<section id="view-saved" class="col" hidden>
+  <h2>Save this mix</h2>
+  <p class="note">Name it after where it helps, such as dinner at home or the office kitchen. Saving under an existing name replaces it.</p>
+  <form class="save-row" id="save-form">
+    <input id="save-name" type="text" maxlength="40" placeholder="Dinner at home" aria-label="Name for this mix" autocomplete="off">
+    <button class="btn" type="submit">Save</button>
+  </form>
+  <h2>Saved mixes</h2>
+  <p class="note">Kept on this device, in this browser.</p>
+  <ul class="saved" id="saved-list"></ul>
+  <h2>Backup</h2>
+  <p class="note">Move your mixes to another phone as text. Copy here, paste there, then restore.</p>
+  <textarea id="backup" aria-label="Backup text" spellcheck="false"></textarea>
+  <div class="row">
+    <button class="btn ghost" id="backup-copy" type="button">Copy my mixes</button>
+    <button class="btn ghost" id="backup-restore" type="button">Restore from text</button>
+  </div>
+  <p id="msg" role="status"></p>
+</section>
+
+<style>
+.spec{display:block;width:100%;height:auto;border-radius:12px;background:var(--chip)}
+.filebtn{display:inline-block;cursor:pointer}
+.filebtn input{position:absolute;opacity:0;width:1px;height:1px}
+.filebtn:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+#rmsg,#rsum{font-size:.9rem;margin:10px 0 0;min-height:1.3em}
+#rmsg{color:var(--muted)}
+.legend{display:flex;gap:16px;font-size:.8rem;color:var(--muted);margin-top:8px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+</style>
+<section id="view-research" class="col" hidden>
+  <div class="row" style="margin-top:18px"><button class="btn ghost" id="horn-open" type="button">Phone Horn</button></div>
+  <h2>Chewing clip</h2>
+  <p class="note">Record up to 10 seconds close to the sound, or choose a recording. The clip stays on this device and is not saved.</p>
+  <div class="row" style="margin:0 0 12px">
+    <button class="btn" id="rec" type="button">Record</button>
+    <label class="btn ghost filebtn">Choose a recording<input id="clip-file" type="file" accept="audio/*,video/*"></label>
+  </div>
+  <canvas class="spec" id="sg-chew" width="720" height="260" role="img" aria-label="Spectrogram of the chewing clip"></canvas>
+  <p id="rmsg" role="status"></p>
+  <h2>Your current mix</h2>
+  <p class="note">The same length of your mix, drawn on the same scale.</p>
+  <canvas class="spec" id="sg-mix" width="720" height="260" role="img" aria-label="Spectrogram of the current mix"></canvas>
+  <h2>Difference</h2>
+  <p class="note">The chewing clip again, with the mix set as loud as the chewing. Coloured parts rise above the mix's average level at that pitch.</p>
+  <canvas class="spec" id="sg-diff" width="720" height="260" role="img" aria-label="Chewing clip with the parts that rise above the mix marked"></canvas>
+  <div class="legend"><span><i style="background:#ff9d80"></i>Sticks out</span><span><i style="background:#4f6f69"></i>Under your mix</span></div>
+  <p id="rsum" role="status"></p>
+</section>
+
+<style>
+.hornview{height:300px;border-radius:12px;background:var(--chip);position:relative;overflow:hidden;display:grid;place-items:center;color:var(--muted);font-size:.9rem}
+.hornview canvas{position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:none}
+.chiprow button{background:none;border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:.85rem}
+.chiprow button[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
+.doc{background:var(--panel);border-radius:16px;padding:4px 16px 16px;margin-top:10px;font-size:.9rem;overflow-wrap:anywhere}
+.doc h3{font-size:1.05rem;margin:18px 0 6px}
+.doc h4{font-size:.95rem;margin:16px 0 4px;color:var(--accent)}
+.doc p,.doc ul{margin:6px 0}
+.doc ul{padding-left:20px}
+.doc code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.85em}
+.doc .tbl{overflow-x:auto}
+.doc table{border-collapse:collapse;width:100%;font-size:.85rem}
+.doc th,.doc td{text-align:left;vertical-align:top;padding:6px 8px 6px 0;border-bottom:1px solid var(--line)}
+#hmsg{color:var(--muted);font-size:.85rem;min-height:1.3em;margin:10px 0 0}
+</style>
+<section id="view-horn" class="col" hidden>
+  <div class="row" style="margin-top:18px"><button class="btn ghost" id="horn-back" type="button">Back to Research</button></div>
+  <h2>Phone horn stand</h2>
+  <p class="note">A two-part 3D-printable phone stand with a built-in horn for the speaker. It has not been test-printed yet.</p>
+  <div class="hornview" id="horn-view">Loading the 3D view…</div>
+  <div class="row chiprow" id="horn-parts"></div>
+  <h2>STL files</h2>
+  <ul class="saved" id="horn-files"></ul>
+  <div class="row" style="margin-top:16px"><button class="btn" id="horn-doc-btn" type="button" aria-expanded="false">Printing instructions</button></div>
+  <div id="horn-doc" hidden>
+    <div class="row"><button class="btn ghost" id="horn-doc-dl" type="button">Download instructions</button></div>
+    <div class="doc" id="horn-doc-body"></div>
+  </div>
+  <p id="hmsg" role="status"></p>
+</section>
+</main>
+
+<style>
+.mixbar{background:var(--panel);border-radius:22px 22px 0 0;padding-top:12px;padding-bottom:8px;flex:none}
+.mixrow{display:flex;align-items:center;gap:10px}
+.chips{flex:1;display:flex;gap:6px;overflow-x:auto;min-width:0;scrollbar-width:none;align-items:center;min-height:44px}
+.chips::-webkit-scrollbar{display:none}
+.chips button{flex:none;width:40px;height:40px;border-radius:11px;border:0;background:var(--chip);display:grid;place-items:center;padding:0}
+.chips svg{width:22px;height:22px}
+.chips em{color:var(--muted);font-style:normal;font-size:.9rem}
+.round{flex:none;border:0;background:none;display:grid;place-items:center;padding:0;width:44px;height:44px;border-radius:50%}
+.round svg{width:28px;height:28px}
+#play{width:46px;height:46px;align-self:center;margin:6px 16px 6px 4px;background:var(--ink);color:var(--bg)}
+#play svg{width:21px;height:21px}
+#timer{width:auto;min-width:44px;border-radius:22px;padding:0 6px;grid-auto-flow:column;gap:4px;font-size:.8rem;font-variant-numeric:tabular-nums}
+#timer.on{color:var(--accent)}
+.vol{display:flex;align-items:center;gap:10px;margin-top:6px}
+.vol svg{width:26px;height:26px;flex:none}
+.vol input{flex:1;accent-color:var(--ink);height:28px;margin:0}
+nav{background:var(--panel);display:flex;justify-content:space-around;flex:none;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;background:none;border:0;padding:10px 0 9px;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:2px;font-size:.75rem}
+nav svg{width:26px;height:26px}
+nav button[aria-current="page"]{color:var(--accent)}
+</style>
+<div class="mixbar">
+  <div class="col">
+    <div id="specrow">
+      <div class="phead" style="margin:0 0 8px">
+        <label for="spec" style="flex:1">Spectrogram of this mix</label>
+        <button class="switch" id="spec" type="button" role="switch" aria-checked="false"></button>
+      </div>
+      <canvas class="spec" id="sg-live" width="720" height="170" role="img" aria-label="Spectrogram of the current mix" style="margin-bottom:10px" hidden></canvas>
+    </div>
+    <div class="mixrow">
+      <div class="chips" id="chips" aria-label="Sounds in your mix"></div>
+      <button class="round" id="timer" type="button" aria-label="Sleep timer, off">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4M10 3h4"/></svg><span id="timer-txt"></span>
+      </button>
+    </div>
+    <div class="vol">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.500v5h3.500l4.500 4v-13l-4.500 4zM15.500 9.500a3.500 3.500 0 010 5M18 7a7 7 0 010 10"/></svg>
+      <input id="master" type="range" min="0" max="1" step="0.01" aria-label="Overall volume">
+    </div>
+  </div>
+</div>
+<nav>
+  <button id="tab-sounds" type="button" aria-current="page">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 10v4M8 6v12M12 3v18M16 8v8M20 10v4"/></svg>Sounds
+  </button>
+  <button id="tab-research" type="button">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.500-4.500"/></svg>Research
+  </button>
+  <button id="tab-saved" type="button">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.500l-1.400-1.300C5.600 14.700 3 12.300 3 9.200 3 6.800 4.900 5 7.200 5c1.400 0 2.800.700 3.600 1.800L12 8.300l1.200-1.500C14 5.700 15.400 5 16.800 5 19.100 5 21 6.800 21 9.200c0 3.100-2.600 5.500-7.600 10z"/></svg>Save/Load
+  </button>
+  <button class="round" id="play" type="button" aria-label="Play"></button>
+</nav>
+
+<script>
+"use strict";
+/* ---------- catalogue ---------- */
+const SECTIONS=[
+  {title:"Steady noise",note:"Fills the frequency band where chewing or voices sit, so they have less to stand out against."},
+  {title:"Rhythm and texture",note:"Irregular clicks and pulses that blur the regular rhythm of chewing."},
+  {title:"Nature",note:"Broad sound with slow, natural movement. Easy to leave on for a long time."}
+];
+const SOUNDS=[
+  {id:"white",name:"White",sec:0,icon:'<path d="M4 8h16M4 12h16M4 16h16"/>'},
+  {id:"pink",name:"Pink",sec:0,icon:'<path d="M4 8h16M4 12h12M4 16h8"/>'},
+  {id:"brown",name:"Brown",sec:0,icon:'<path d="M4 8h6M4 12h11M4 16h16"/>'},
+  {id:"crunch",name:"Crunch band",sec:0,icon:'<path d="M3 18h3c3 0 3-12 6-12s3 12 6 12h3"/>'},
+  {id:"voice",name:"Voice band",sec:0,icon:'<path d="M5 5h14v10h-8l-4 4v-4H5z"/>'},
+  {id:"fan",name:"Fan",sec:0,icon:'<circle cx="12" cy="12" r="9"/><path d="M12 12V4M12 12l7 4M12 12l-7 4"/>'},
+  {id:"rain",name:"Rain",sec:2,icon:'<path d="M7 14a4 4 0 010-8 5 5 0 019.6-1A3.500 3.500 0 0117 14zM8 17v2M12 17v3M16 17v2"/>'},
+  {id:"ocean",name:"Ocean",sec:2,icon:'<path d="M3 10c2-2 4-2 6 0s4 2 6 0 4-2 6 0M3 16c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/>'},
+  {id:"stream",name:"Stream",sec:2,icon:'<path d="M6 3c0 5 7 4 7 9s-7 4-7 9M11 3c0 4 7 4 7 9s-7 5-7 9"/>'},
+  {id:"wind",name:"Wind",sec:2,icon:'<path d="M3 9h10a3 3 0 10-3-3M3 14h14a3 3 0 11-3 3"/>'},
+  {id:"fire",name:"Fire",sec:2,icon:'<path d="M12 3c1 4 5 5 5 10a5 5 0 01-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-9z"/>'},
+  {id:"crickets",name:"Crickets",sec:2,icon:'<path d="M19 14A8 8 0 019 4a8 8 0 1010 10z"/>'},
+  {id:"crackle",name:"Vinyl crackle",sec:1,icon:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/>'},
+  {id:"drips",name:"Drips",sec:1,icon:'<path d="M12 3c3 4 6 7 6 11a6 6 0 01-12 0c0-4 3-7 6-11z"/>'},
+  {id:"typing",name:"Typing",sec:1,icon:'<rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 11h.01M11 11h.01M15 11h.01M8 14h8"/>'},
+  {id:"shaker",name:"Shaker",sec:1,icon:'<circle cx="15" cy="9" r="5"/><path d="M11.500 12.500L4 20"/>'},
+  {id:"train",name:"Train",sec:1,icon:'<path d="M7 3v18M17 3v18M7 7h10M7 12h10M7 17h10"/>'},
+  {id:"murmur",name:"Murmur",sec:1,icon:'<circle cx="9" cy="9" r="3"/><path d="M3 19c0-3 3-5 6-5s6 2 6 5"/><circle cx="17" cy="8" r="2"/><path d="M16 13c3 0 5 2 5 5"/>'}
+];
+const BY_ID=Object.fromEntries(SOUNDS.map(s=>[s.id,s]));
+const STARTERS=[
+  {name:"Crunchy chewing",icon:'<circle cx="12" cy="12" r="8"/><path d="M9 10h.01M14 9h.01M11 14h.01M15 14h.01"/>',mix:{crunch:.6,rain:.6,crackle:.4}},
+  {name:"Wet, open mouth",icon:'<path d="M3 12c3-5 15-5 18 0-3 5-15 5-18 0z"/><path d="M7 12h10"/>',mix:{stream:.6,pink:.4,shaker:.35}},
+  {name:"Talking",icon:'<path d="M5 5h14v10h-8l-4 4v-4H5z"/><path d="M9 10h.01M12 10h.01M15 10h.01"/>',mix:{voice:.55,murmur:.4,fan:.5}},
+  {name:"Dinner table",icon:'<path d="M7 3v18M4 3v5a3 3 0 006 0V3M17 21V3c-2 2-3 5-3 9h3"/>',mix:{rain:.55,fire:.5,brown:.4}},
+  {name:"Office",icon:'<rect x="3" y="7" width="18" height="12" rx="2"/><path d="M9 7V5h6v2M3 12h18"/>',mix:{fan:.5,typing:.35,pink:.35}}
+];
+const svg=(inner,extra)=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" '+(extra||"")+'>'+inner+'</svg>';
+
+/* ---------- storage ---------- */
+const K_SAVES="quiet-table-saves-v1", K_LAST="quiet-table-last-v1";
+function load(key,fallback){try{const v=JSON.parse(localStorage.getItem(key));return v==null?fallback:v}catch(e){return fallback}}
+function store(key,val){try{localStorage.setItem(key,JSON.stringify(val))}catch(e){}}
+function cleanMix(m){const out={};if(m&&typeof m==="object")for(const id in m)if(BY_ID[id]){const v=+m[id];if(v>=0&&v<=1)out[id]=v}return out}
+
+const last=load(K_LAST,null);
+const state={mix:last?cleanMix(last.mix):{...STARTERS[0].mix},master:last&&last.master>=0&&last.master<=1?last.master:.6,multi:!!(last&&last.multi),spec:!!(last&&last.spec)};
+let saves=load(K_SAVES,[]);if(!Array.isArray(saves))saves=[];
+let playing=false,timerEnd=0;
+const TIMER_STEPS=[0,15,30,60];let timerStep=0;
+
+/* ---------- audio engine: every sound is generated here, no audio files ---------- */
+let ctx=null,master=null;const live={},bufs={};
+const curve=v=>v*v;
+
+function ensureCtx(){
+  if(ctx)return;
+  ctx=new (window.AudioContext||window.webkitAudioContext)();
+  try{if(navigator.audioSession)navigator.audioSession.type="playback"}catch(e){}
+  master=ctx.createGain();master.gain.value=0;
+  const lim=ctx.createDynamicsCompressor();
+  lim.threshold.value=-8;lim.knee.value=6;lim.ratio.value=12;lim.attack.value=.005;lim.release.value=.2;
+  master.connect(lim);lim.connect(ctx.destination);
+}
+function noiseBuf(ac,kind,secs){
+  const sr=ac.sampleRate,n=Math.floor(sr*secs),f=Math.floor(sr*.5),d=new Float32Array(n+f);
+  let b0=0,b1=0,b2=0,b3=0,b4=0,b5=0,b6=0,lastv=0;
+  for(let i=0;i<n+f;i++){
+    const w=Math.random()*2-1;
+    if(kind==="white")d[i]=w;
+    else if(kind==="pink"){
+      b0=.99886*b0+w*.0555179;b1=.99332*b1+w*.0750759;b2=.969*b2+w*.153852;b3=.8665*b3+w*.3104856;b4=.55*b4+w*.5329522;b5=-.7616*b5-w*.016898;
+      d[i]=(b0+b1+b2+b3+b4+b5+b6+w*.5362)*.11;b6=w*.115926;
+    }else{lastv=(lastv+.02*w)/1.02;d[i]=lastv*3.5}
+  }
+  const buf=ac.createBuffer(1,n,sr),o=buf.getChannelData(0);
+  o.set(d.subarray(0,n));
+  for(let i=0;i<f;i++){const t=i/f;o[i]=d[i]*Math.sqrt(t)+d[n+i]*Math.sqrt(1-t)} // seamless loop
+  return buf;
+}
+function eventBuf(ac,secs,fill){
+  const sr=ac.sampleRate,n=Math.round(sr*secs),buf=ac.createBuffer(1,n,sr);
+  fill(buf.getChannelData(0),sr,n,secs);return buf;
+}
+const rnd=Math.random;
+function clicks(rate,minDur,maxDur,pow,amp){return (d,sr,n,secs)=>{
+  for(let c=Math.floor(secs*rate);c>0;c--){
+    const i0=Math.floor(rnd()*n),len=Math.max(2,Math.floor(sr*(minDur+rnd()*(maxDur-minDur)))),a=Math.pow(rnd(),pow)*amp;
+    for(let k=0;k<len;k++){const e=1-k/len;d[(i0+k)%n]+=(rnd()*2-1)*a*e*e}
+  }}}
+function drips(d,sr,n,secs){
+  for(let t=0;t<secs;t+=.25+rnd()*.9){
+    const i0=Math.floor(t*sr),f0=700+rnd()*1300,len=Math.floor(sr*(.04+rnd()*.05)),a=.15+rnd()*.25;let ph=0;
+    for(let k=0;k<len;k++){ph+=2*Math.PI*f0*(1+.8*k/len)/sr;d[(i0+k)%n]+=Math.sin(ph)*a*Math.min(1,k/(sr*.003))*Math.exp(-k/(len*.3))}
+  }}
+function typing(d,sr,n,secs){
+  for(let t=0;t<secs;t+=rnd()<.12?.4+rnd()*.6:.09+rnd()*.14){
+    const i0=Math.floor(t*sr),len=Math.floor(sr*.03),a=.3+rnd()*.4;
+    for(let k=0;k<len;k++)d[(i0+k)%n]+=a*((rnd()*2-1)*Math.exp(-k/(sr*.003))+.5*Math.sin(2*Math.PI*170*k/sr)*Math.exp(-k/(sr*.008)));
+  }}
+function shaker(d,sr,n,secs){
+  const hit=(t,a)=>{const i0=Math.floor(t*sr),len=Math.floor(sr*.25);
+    for(let k=0;k<len;k++)d[(i0+k)%n]+=(rnd()*2-1)*a*Math.min(1,k/(sr*.012))*Math.exp(-k/(sr*.05))};
+  for(let t=0;t<secs;t+=.35+rnd()*.5){const a=.3+rnd()*.3;hit(t,a);if(rnd()<.25)hit(t+.13,a*.6)}
+}
+function train(d,sr,n){
+  for(let p=0;p<20;p++)[[0,.5],[.13,.35],[.36,.5],[.49,.35]].forEach(([off,a])=>{
+    const i0=Math.floor((p*.72+off)*sr),len=Math.floor(sr*.15),g=a*(.8+rnd()*.4);
+    for(let k=0;k<len;k++)d[(i0+k)%n]+=g*((rnd()*2-1)*Math.exp(-k/(sr*.01))+.8*Math.sin(2*Math.PI*85*k/sr)*Math.exp(-k/(sr*.035)));
+  })}
+const BUF_MAKERS={
+  white:ac=>noiseBuf(ac,"white",7),pink:ac=>noiseBuf(ac,"pink",11),brown:ac=>noiseBuf(ac,"brown",13),
+  raindrops:ac=>eventBuf(ac,14,clicks(90,.002,.008,2,.6)),
+  firecrack:ac=>eventBuf(ac,17,clicks(9,.001,.008,3,1)),
+  vinyl:ac=>eventBuf(ac,15,clicks(6,.0003,.0012,2,.8)),
+  drips:ac=>eventBuf(ac,16,drips),typing:ac=>eventBuf(ac,17,typing),shaker:ac=>eventBuf(ac,15,shaker),train:ac=>eventBuf(ac,14.4,train)
+};
+const getBuf=(k,ac)=>{const key=k+"@"+ac.sampleRate;return bufs[key]||(bufs[key]=BUF_MAKERS[k](ac))};
+
+/* Each recipe wires looping sources through filters into `out`. LFOs run on the audio thread, so nothing depends on page timers. */
+const RECIPES={
+  white:c=>c.chain(c.S("white"),c.G(.25)),
+  pink:c=>c.chain(c.S("pink"),c.G(.5)),
+  brown:c=>c.chain(c.S("brown"),c.G(.9)),
+  crunch:c=>c.chain(c.S("white"),c.F("highpass",1800),c.F("lowpass",7000),c.G(.4)),
+  voice:c=>c.chain(c.S("pink"),c.F("highpass",300),c.F("lowpass",3400),c.G(.7)),
+  fan:c=>{
+    c.chain(c.S("brown"),c.F("lowpass",600),c.G(1));
+    c.chain(c.O(120),c.G(.03));
+    const g=c.G(.15);c.L(17,.05,g.gain);c.chain(c.S("pink"),c.F("bandpass",900,.8),g);
+  },
+  rain:c=>{
+    c.chain(c.S("pink"),c.F("highpass",1000),c.F("lowpass",9000),c.G(.4));
+    c.chain(c.S("raindrops"),c.F("highpass",2500),c.G(.9));
+  },
+  ocean:c=>{
+    const lp=c.F("lowpass",700),g=c.G(.4);c.L(.09,.3,g.gain);c.L(.14,.1,g.gain);c.L(.09,450,lp.frequency);
+    c.chain(c.S("pink"),lp,g);
+    const foam=c.G(.03);c.L(.09,.03,foam.gain);c.chain(c.S("white"),c.F("highpass",3000),foam);
+  },
+  stream:c=>{
+    const a=c.F("bandpass",1200,1.5),b=c.F("bandpass",3000,2);
+    c.L(2.3,300,a.frequency);c.L(3.7,200,a.frequency);c.L(5.1,900,b.frequency);
+    c.chain(c.S("white"),a,c.G(.5));c.chain(c.S("white"),b,c.G(.35));
+    c.chain(c.S("pink"),c.F("highpass",500),c.G(.12));
+  },
+  wind:c=>{
+    const bp=c.F("bandpass",450,1.2),g=c.G(.7);c.L(.07,220,bp.frequency);c.L(.19,110,bp.frequency);c.L(.11,.3,g.gain);
+    c.chain(c.S("pink"),bp,g);
+  },
+  fire:c=>{
+    const g=c.G(.7);c.L(.23,.15,g.gain);c.chain(c.S("brown"),c.F("lowpass",250),g);
+    c.chain(c.S("firecrack"),c.F("highpass",800),c.G(.8));
+  },
+  crickets:c=>{
+    [[4400,32,1.3],[4050,28,.9]].forEach(([f,pulse,slow])=>{
+      const a=c.G(0),b=c.G(.5);c.L(pulse,1,a.gain);c.L(slow,.5,b.gain);c.chain(c.O(f),a,b,c.G(.12));
+    });
+  },
+  crackle:c=>{c.chain(c.S("vinyl"),c.F("highpass",1500),c.G(.9));c.chain(c.S("white"),c.F("highpass",4000),c.G(.02))},
+  drips:c=>c.chain(c.S("drips"),c.G(.8)),
+  typing:c=>c.chain(c.S("typing"),c.F("highpass",300),c.F("lowpass",6000),c.G(.7)),
+  shaker:c=>c.chain(c.S("shaker"),c.F("bandpass",4000,.8),c.G(.9)),
+  train:c=>{c.chain(c.S("train"),c.F("lowpass",2500),c.G(.6));c.chain(c.S("brown"),c.F("lowpass",400),c.G(.6))},
+  murmur:c=>{
+    [[450,3.1,.7],[1100,4.3,1.1],[2300,5.900,.5]].forEach(([f,r1,r2])=>{
+      const g=c.G(.5);c.L(r1,.25,g.gain);c.L(r2,.2,g.gain);c.chain(c.S("pink"),c.F("bandpass",f,1.2),g);
+    });
+  }
+};
+function build(id,out,ac){
+  const started=[];
+  const c={
+    S(k){const s=ac.createBufferSource();s.buffer=getBuf(k,ac);s.loop=true;s.start(0,rnd()*s.buffer.duration);started.push(s);return s},
+    F(type,freq,q){const f=ac.createBiquadFilter();f.type=type;f.frequency.value=freq;if(q)f.Q.value=q;return f},
+    G(v){const g=ac.createGain();g.gain.value=v;return g},
+    O(freq){const o=ac.createOscillator();o.frequency.value=freq;o.start();started.push(o);return o},
+    L(rate,depth,param){const g=c.G(depth);c.O(rate).connect(g);g.connect(param)},
+    chain(...nodes){nodes.push(out);for(let i=0;i<nodes.length-1;i++)nodes[i].connect(nodes[i+1])}
+  };
+  RECIPES[id](c);return started;
+}
+function startSound(id){
+  if(live[id]){live[id].g.gain.setTargetAtTime(curve(state.mix[id]),ctx.currentTime,.05);return}
+  const g=ctx.createGain();g.gain.value=0;g.connect(master);
+  live[id]={g,nodes:build(id,g,ctx)};
+  g.gain.setTargetAtTime(curve(state.mix[id]),ctx.currentTime,.15);
+}
+function stopSound(id){
+  const l=live[id];if(!l)return;delete live[id];
+  l.g.gain.setTargetAtTime(0,ctx.currentTime,.08);
+  setTimeout(()=>{l.nodes.forEach(n=>{try{n.stop()}catch(e){}});try{l.g.disconnect()}catch(e){}},600);
+}
+function sync(){
+  if(!ctx||!playing)return;
+  SOUNDS.forEach(s=>s.id in state.mix?startSound(s.id):stopSound(s.id));
+}
+function play(){
+  try{ensureCtx()}catch(e){say("This browser cannot play generated audio.");return}
+  playing=true;
+  Promise.resolve(ctx.resume()).catch(()=>{});
+  master.gain.cancelScheduledValues(ctx.currentTime);
+  master.gain.setTargetAtTime(curve(state.master),ctx.currentTime,.12);
+  sync();renderPlay();mediaSession();
+}
+function pause(fade){
+  if(!ctx||!playing){playing=false;renderPlay();return}
+  playing=false;
+  master.gain.cancelScheduledValues(ctx.currentTime);
+  master.gain.setTargetAtTime(0,ctx.currentTime,fade||.08);
+  setTimeout(()=>{if(!playing)ctx.suspend().catch(()=>{})},(fade||.08)*5000);
+  renderPlay();mediaSession();
+}
+function mediaSession(){
+  try{
+    if(!("mediaSession" in navigator))return;
+    navigator.mediaSession.metadata=new MediaMetadata({title:"Happy JuJu",artist:Object.keys(state.mix).map(id=>BY_ID[id].name).join(", ")});
+    navigator.mediaSession.playbackState=playing?"playing":"paused";
+    navigator.mediaSession.setActionHandler("play",play);
+    navigator.mediaSession.setActionHandler("pause",()=>pause());
+  }catch(e){}
+}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&playing&&ctx&&ctx.state!=="running")ctx.resume().catch(()=>{})});
+
+/* ---------- interface ---------- */
+const $=id=>document.getElementById(id);
+function say(t){$("msg").textContent=t}
+function remember(){store(K_LAST,{mix:state.mix,master:state.master,multi:state.multi,spec:state.spec})}
+
+$("starters").innerHTML=STARTERS.map((s,i)=>'<button type="button" data-i="'+i+'"><span>'+svg(s.icon)+'</span>'+s.name+'</button>').join("");
+/* Combine off: a preset replaces the mix. Combine on: a preset adds its sounds, and tapping it again takes them out,
+   keeping any sound another active preset also uses. */
+$("starters").addEventListener("click",e=>{
+  const b=e.target.closest("button");if(!b)return;
+  const p=STARTERS[b.dataset.i].mix;
+  if(!state.multi){applyMix(p,null,true);return}
+  if(b.getAttribute("aria-pressed")==="true"){
+    const keep=new Set();
+    document.querySelectorAll('#starters button[aria-pressed="true"]').forEach(o=>{if(o!==b)Object.keys(STARTERS[o.dataset.i].mix).forEach(id=>keep.add(id))});
+    Object.keys(p).forEach(id=>{if(!keep.has(id))delete state.mix[id]});
+  }else{
+    for(const id in p)if(!(id in state.mix))state.mix[id]=p[id];
+    if(!playing)play();
+  }
+  changed();
+});
+$("multi").setAttribute("aria-checked",state.multi);
+$("multi").addEventListener("click",()=>{state.multi=!state.multi;$("multi").setAttribute("aria-checked",state.multi);renderMix();remember()});
+
+$("sections").innerHTML=SECTIONS.map((sec,i)=>'<h2>'+sec.title+'</h2><p class="note">'+sec.note+'</p><div class="grid">'+
+  SOUNDS.filter(s=>s.sec===i).map(s=>'<div class="tile" data-id="'+s.id+'"><button class="pad" type="button" aria-pressed="false" aria-label="'+s.name+'">'+svg(s.icon)+
+  '</button><span class="lbl">'+s.name+'</span><input type="range" id="vol-'+s.id+'" min="0" max="1" step="0.01" value="0.5" aria-label="'+s.name+' volume"></div>').join("")+'</div>').join("");
+
+$("sections").addEventListener("click",e=>{
+  const pad=e.target.closest(".pad");if(!pad)return;
+  const id=pad.parentNode.dataset.id;
+  if(id in state.mix)delete state.mix[id];
+  else{state.mix[id]=+$("vol-"+id).value||.5;if(!playing)play()}
+  changed();
+});
+$("sections").addEventListener("input",e=>{
+  if(e.target.type!=="range")return;
+  const id=e.target.parentNode.dataset.id;
+  if(id in state.mix){state.mix[id]=+e.target.value;if(live[id])live[id].g.gain.setTargetAtTime(curve(state.mix[id]),ctx.currentTime,.03);remember();mixChanged()}
+});
+$("chips").addEventListener("click",e=>{const b=e.target.closest("button");if(b){delete state.mix[b.dataset.id];changed()}});
+
+function changed(){renderMix();sync();remember();mediaSession();mixChanged()}
+/* Redraw the Research spectrograms shortly after any change to the mix, if that tab is showing. */
+let mixChangeTimer=0;
+function mixChanged(){clearTimeout(mixChangeTimer);mixChangeTimer=setTimeout(()=>{if(specWanted())refreshResearch()},250)}
+const specWanted=()=>!$("view-research").hidden||(!$("view-sounds").hidden&&state.spec);
+function applyMix(mix,masterVol,autoplay){
+  state.mix=cleanMix(mix);
+  if(masterVol!=null){state.master=masterVol;$("master").value=masterVol;if(ctx&&playing)master.gain.setTargetAtTime(curve(masterVol),ctx.currentTime,.05)}
+  if(autoplay&&!playing)play();
+  changed();
+}
+function renderMix(){
+  document.querySelectorAll(".tile").forEach(t=>{
+    const id=t.dataset.id,on=id in state.mix;
+    t.classList.toggle("on",on);t.querySelector(".pad").setAttribute("aria-pressed",on);
+    if(on)t.querySelector("input").value=state.mix[id];
+  });
+  const ids=Object.keys(state.mix);
+  // A preset counts as in use when the mix holds exactly its sounds (all of its sounds, when combining); volumes may differ.
+  document.querySelectorAll("#starters button").forEach(b=>{
+    const p=Object.keys(STARTERS[b.dataset.i].mix);
+    b.setAttribute("aria-pressed",(state.multi||p.length===ids.length)&&p.every(id=>id in state.mix));
+  });
+  $("chips").innerHTML=ids.length?ids.map(id=>'<button type="button" data-id="'+id+'" aria-label="Remove '+BY_ID[id].name+'">'+svg(BY_ID[id].icon)+'</button>').join(""):'<em>Tap a sound to start a mix</em>';
+}
+function renderPlay(){
+  $("play").innerHTML=playing?'<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4.500" height="14" rx="1"/><rect x="13.500" y="5" width="4.500" height="14" rx="1"/></svg>':'<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.500v13a1 1 0 001.500.900l10.500-6.500a1 1 0 000-1.800L9.500 4.600A1 1 0 008 5.500z"/></svg>';
+  $("play").setAttribute("aria-label",playing?"Pause":"Play");
+}
+$("play").addEventListener("click",()=>playing?pause():play());
+$("master").value=state.master;
+$("master").addEventListener("input",e=>{state.master=+e.target.value;if(ctx&&playing)master.gain.setTargetAtTime(curve(state.master),ctx.currentTime,.03);remember()});
+
+/* sleep timer: Off, 15, 30, 60 minutes, then a slow fade out */
+$("timer").addEventListener("click",()=>{
+  timerStep=(timerStep+1)%TIMER_STEPS.length;
+  timerEnd=TIMER_STEPS[timerStep]?Date.now()+TIMER_STEPS[timerStep]*60000:0;renderTimer();
+});
+function renderTimer(){
+  const left=timerEnd?Math.max(0,Math.ceil((timerEnd-Date.now())/1000)):0;
+  $("timer").classList.toggle("on",!!timerEnd);
+  $("timer-txt").textContent=timerEnd?Math.floor(left/60)+":"+String(left%60).padStart(2,"0"):"";
+  $("timer").setAttribute("aria-label","Sleep timer, "+(timerEnd?Math.ceil(left/60)+" minutes left":"off"));
+}
+setInterval(()=>{
+  if(!timerEnd)return;
+  if(Date.now()>=timerEnd){timerEnd=0;timerStep=0;if(playing)pause(1.5)}
+  renderTimer();
+},1000);
+
+/* tabs */
+const TABS=["sounds","research","saved"];
+function showTab(name){
+  const tab=name==="horn"?"research":name;                 // the horn page lives under Research
+  TABS.concat("horn").forEach(t=>{$("view-"+t).hidden=t!==name});
+  TABS.forEach(t=>{if(t===tab)$("tab-"+t).setAttribute("aria-current","page");else $("tab-"+t).removeAttribute("aria-current")});
+  $("main").scrollTop=0;
+  $("specrow").hidden=name!=="sounds";
+  if(specWanted())refreshResearch();
+}
+TABS.forEach(t=>$("tab-"+t).addEventListener("click",()=>showTab(t)));
+
+/* save and load */
+const esc=s=>String(s).replace(/[&<>"]/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[ch]));
+function renderSaves(){
+  $("saved-list").innerHTML=saves.length?saves.map((s,i)=>'<li><div class="info"><strong>'+esc(s.name)+'</strong><small>'+
+    (Object.keys(s.mix).map(id=>BY_ID[id].name).join(", ")||"Empty")+'</small></div><button class="btn" type="button" data-load="'+i+'">Load</button>'+
+    '<button class="btn ghost" type="button" data-del="'+i+'" aria-label="Delete '+esc(s.name)+'">Delete</button></li>').join("")
+    :'<li class="empty">Nothing saved yet. Build a mix on the Sounds tab, then name it above.</li>';
+}
+$("save-form").addEventListener("submit",e=>{
+  e.preventDefault();
+  const name=$("save-name").value.trim();
+  if(!name){say("Type a name first.");$("save-name").focus();return}
+  if(!Object.keys(state.mix).length){say("Add at least one sound before saving.");return}
+  const entry={name,mix:{...state.mix},master:state.master},i=saves.findIndex(s=>s.name.toLowerCase()===name.toLowerCase());
+  if(i>=0)saves[i]=entry;else saves.push(entry);
+  store(K_SAVES,saves);renderSaves();$("save-name").value="";say((i>=0?"Updated ":"Saved ")+name+".");
+});
+$("saved-list").addEventListener("click",e=>{
+  const b=e.target.closest("button");if(!b)return;
+  if(b.dataset.load!=null){const s=saves[b.dataset.load];applyMix(s.mix,s.master,true);say("Loaded "+s.name+".")}
+  else if(b.dataset.del!=null){const s=saves.splice(b.dataset.del,1)[0];store(K_SAVES,saves);renderSaves();say("Deleted "+s.name+".")}
+});
+$("backup-copy").addEventListener("click",()=>{
+  const text=JSON.stringify(saves);$("backup").value=text;
+  try{navigator.clipboard.writeText(text).then(()=>say("Copied "+saves.length+" mixes."),()=>say("Select the text above and copy it."))}
+  catch(e){say("Select the text above and copy it.")}
+});
+$("backup-restore").addEventListener("click",()=>{
+  let arr;try{arr=JSON.parse($("backup").value)}catch(e){arr=null}
+  if(!Array.isArray(arr)){say("That text is not a Happy JuJu backup. Paste the full copied text and try again.");return}
+  let n=0;
+  arr.forEach(s=>{
+    if(!s||typeof s.name!=="string"||!s.name.trim())return;
+    const entry={name:s.name.trim().slice(0,40),mix:cleanMix(s.mix),master:s.master>=0&&s.master<=1?+s.master:.6};
+    const i=saves.findIndex(x=>x.name.toLowerCase()===entry.name.toLowerCase());
+    if(i>=0)saves[i]=entry;else saves.push(entry);n++;
+  });
+  store(K_SAVES,saves);renderSaves();say("Restored "+n+" mixes.");
+});
+
+
+/* ---------- research: spectrograms of a chewing clip, the current mix, and what the mix leaves exposed ---------- */
+const FFT_N=2048,HOP=512,ROWS=96,FMIN=80,FMAX=16000,MAXCOLS=320,CLIP_MAX=10;
+const BANDS=[[80,500,"below 500 Hz","Brown or Fan"],[500,2000,"between 500 Hz and 2 kHz","Voice band or Pink"],[2000,7000,"between 2 and 7 kHz","Crunch band or Rain"],[7000,16000,"above 7 kHz","White or Shaker"]];
+const OfflineCtx=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+const anSR=()=>ctx?ctx.sampleRate:44100;
+const rowFreq=r=>FMIN*Math.pow(FMAX/FMIN,r/ROWS);
+let chew=null,mixA=null,recorder=null,recTimer=0;
+const rsay=t=>{$("rmsg").textContent=t};
+
+function fft(re,im){
+  const n=re.length;
+  for(let i=1,j=0;i<n;i++){let bit=n>>1;for(;j&bit;bit>>=1)j^=bit;j^=bit;if(i<j){let t=re[i];re[i]=re[j];re[j]=t;t=im[i];im[i]=im[j];im[j]=t}}
+  for(let len=2;len<=n;len<<=1){
+    const ang=-2*Math.PI/len,wr=Math.cos(ang),wi=Math.sin(ang);
+    for(let i=0;i<n;i+=len){let cr=1,ci=0;
+      for(let k=0;k<len/2;k++){const a=i+k,b=a+len/2,xr=re[b]*cr-im[b]*ci,xi=re[b]*ci+im[b]*cr;
+        re[b]=re[a]-xr;im[b]=im[a]-xi;re[a]+=xr;im[a]+=xi;const t=cr*wr-ci*wi;ci=cr*wi+ci*wr;cr=t}}
+  }
+}
+/* Power per time column and log-spaced frequency row. `level` is the mean power of the louder frames (within 20 dB of the loudest). */
+function analyse(x,sr){
+  const frames=Math.max(1,Math.floor((x.length-FFT_N)/HOP)+1),cols=Math.min(frames,MAXCOLS);
+  const P=new Float32Array(cols*ROWS),cnt=new Uint16Array(cols),re=new Float32Array(FFT_N),im=new Float32Array(FFT_N),pw=new Float32Array(FFT_N/2);
+  const b0=new Int32Array(ROWS),b1=new Int32Array(ROWS),w=new Float32Array(ROWS);
+  for(let r=0;r<ROWS;r++){
+    const lo=rowFreq(r)*FFT_N/sr,hi=rowFreq(r+1)*FFT_N/sr;
+    if(hi-lo<1){b0[r]=b1[r]=Math.min(FFT_N/2-1,Math.round((lo+hi)/2));w[r]=hi-lo}
+    else{b0[r]=Math.ceil(lo);b1[r]=Math.min(FFT_N/2-1,Math.ceil(hi)-1);w[r]=1}
+  }
+  for(let f=0;f<frames;f++){
+    const c=Math.floor(f*cols/frames),o=f*HOP;cnt[c]++;
+    for(let i=0;i<FFT_N;i++){re[i]=(x[o+i]||0)*(.5-.5*Math.cos(2*Math.PI*i/FFT_N));im[i]=0}
+    fft(re,im);
+    for(let b=0;b<FFT_N/2;b++)pw[b]=re[b]*re[b]+im[b]*im[b];
+    for(let r=0;r<ROWS;r++){let s=0;for(let b=b0[r];b<=b1[r];b++)s+=pw[b];P[c*ROWS+r]+=s*w[r]}
+  }
+  const tot=new Float32Array(cols),avg=new Float32Array(ROWS);let max=1e-12,maxTot=1e-12;
+  for(let c=0;c<cols;c++)for(let r=0;r<ROWS;r++){const v=(P[c*ROWS+r]/=cnt[c]||1);tot[c]+=v;avg[r]+=v/cols;if(v>max)max=v}
+  for(let c=0;c<cols;c++)if(tot[c]>maxTot)maxTot=tot[c];
+  let level=0,n=0;for(let c=0;c<cols;c++)if(tot[c]>=maxTot/100){level+=tot[c];n++}
+  return {P,cols,avg,max,level:level/(n||1),dur:x.length/sr};
+}
+function decode(ab){const oc=new OfflineCtx(1,1,anSR());return new Promise((res,rej)=>{const p=oc.decodeAudioData(ab,res,rej);if(p&&p.catch)p.catch(rej)})}
+async function loadClip(ab,label){
+  rsay("Reading the clip…");
+  let buf;try{buf=await decode(ab)}catch(e){rsay("That file could not be read as audio. Try an m4a, mp3 or wav recording.");return}
+  const n=Math.min(buf.length,Math.floor(buf.sampleRate*CLIP_MAX)),x=new Float32Array(n);
+  for(let ch=0;ch<buf.numberOfChannels;ch++){const d=buf.getChannelData(ch);for(let i=0;i<n;i++)x[i]+=d[i]/buf.numberOfChannels}
+  if(n<buf.sampleRate*.5){rsay("That clip is shorter than half a second. Record a little longer.");return}
+  chew=analyse(x,buf.sampleRate);
+  rsay(label+", "+chew.dur.toFixed(1)+" seconds"+(buf.length>n?" (first 10 seconds used)":"")+".");
+  refreshResearch();
+}
+function renderMixSamples(secs,sr){
+  const oc=new OfflineCtx(1,Math.round(sr*secs),sr);
+  Object.keys(state.mix).forEach(id=>{const g=oc.createGain();g.gain.value=curve(state.mix[id]);g.connect(oc.destination);build(id,g,oc)});
+  return new Promise(res=>{oc.oncomplete=e=>res(e.renderedBuffer.getChannelData(0));const p=oc.startRendering();if(p&&p.then)p.then(b=>res(b.getChannelData(0)))});
+}
+let researchRun=0;
+async function refreshResearch(){
+  const run=++researchRun,sr=anSR();
+  mixA=null;
+  if(Object.keys(state.mix).length){
+    try{const x=await renderMixSamples(chew?Math.max(4,chew.dur):6,sr);if(run!==researchRun)return;mixA=analyse(x,sr)}catch(e){}
+  }
+  drawResearch();
+}
+const mixc=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
+const C_DARK=[34,41,49],C_MINT=[115,235,200],C_WHITE=[255,255,255],C_UNDER=[79,111,105],C_OUT0=[138,75,60],C_OUT1=[255,177,153];
+const heat=t=>t<=0?C_DARK:t<.7?mixc(C_DARK,C_MINT,t/.7):mixc(C_MINT,C_WHITE,(t-.7)/.3);
+const rel=(v,ref)=>Math.max(0,Math.min(1,1+10*Math.log10(v/ref+1e-12)/60));
+function paint(cv,A,color,empty){
+  const g=cv.getContext("2d"),W=cv.width,H=cv.height;
+  g.fillStyle="#222931";g.fillRect(0,0,W,H);
+  g.font="20px system-ui,sans-serif";
+  if(!A){g.fillStyle="#b9bdc4";g.textAlign="center";g.fillText(empty,W/2,H/2+7);return}
+  const off=document.createElement("canvas");off.width=A.cols;off.height=ROWS;
+  const og=off.getContext("2d"),img=og.createImageData(A.cols,ROWS),d=img.data;
+  for(let c=0;c<A.cols;c++)for(let r=0;r<ROWS;r++){const k=color(c,r),i=((ROWS-1-r)*A.cols+c)*4;d[i]=k[0];d[i+1]=k[1];d[i+2]=k[2];d[i+3]=255}
+  og.putImageData(img,0,0);g.drawImage(off,0,0,W,H);
+  g.fillStyle="#fff";g.textAlign="left";g.shadowColor="#000";g.shadowBlur=6;
+  [[100,"100 Hz"],[1000,"1 kHz"],[10000,"10 kHz"]].forEach(([f,t])=>{const y=H-H*Math.log(f/FMIN)/Math.log(FMAX/FMIN);g.fillRect(0,y-1,10,2);g.fillText(t,14,y+7)});
+  g.textAlign="right";g.fillText(A.dur.toFixed(1)+" s",W-8,H-8);g.shadowBlur=0;
+}
+function drawResearch(){
+  // With a clip loaded, the mix is scaled to the chewing's loudness and both share one colour scale.
+  const k=chew&&mixA?chew.level/mixA.level:1,ref=chew?chew.max:mixA?mixA.max:1;
+  paint($("sg-chew"),chew,(c,r)=>heat(rel(chew.P[c*ROWS+r],ref)),"Record or choose a clip to see it here");
+  paint($("sg-mix"),mixA,(c,r)=>heat(rel(mixA.P[c*ROWS+r]*k,ref)),"Add sounds to your mix to see it here");
+  paint($("sg-live"),mixA,(c,r)=>heat(rel(mixA.P[c*ROWS+r],mixA.max)),"Add sounds to see the spectrogram");
+  const both=chew&&mixA;
+  let total=0,under=0;const out=BANDS.map(()=>0);
+  paint($("sg-diff"),both?chew:null,(c,r)=>{
+    const v=chew.P[c*ROWS+r];
+    if(v<chew.max*3e-5)return C_DARK;                       // quieter than 45 dB below the loudest part: ignored
+    const excess=10*Math.log10(v/(mixA.avg[r]*k+1e-12));total++;
+    if(excess<=0){under++;return mixc(C_DARK,C_UNDER,rel(v,ref))}
+    const f=rowFreq(r+.5);BANDS.forEach((b,i)=>{if(f>=b[0]&&f<b[1])out[i]+=excess});
+    return mixc(C_OUT0,C_OUT1,Math.min(1,excess/20));
+  },chew?"Add sounds to your mix to compare":"Needs a chewing clip and a mix");
+  if(!both||!total){$("rsum").textContent="";return}
+  const pct=Math.round(100*under/total),worst=out.indexOf(Math.max(...out));
+  $("rsum").textContent=pct+"% of the chewing sound sits under your mix at equal loudness."+
+    (pct>=90?" The mix covers this clip well.":" It sticks out most "+BANDS[worst][2]+". Try adding "+BANDS[worst][3]+".")+" This is a rough guide to pitch coverage, not a hearing test.";
+}
+/* recording: only offered where the page is allowed to use the microphone */
+let micOK=!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia&&window.MediaRecorder);
+try{const fp=document.featurePolicy||document.permissionsPolicy;if(fp&&fp.allowsFeature&&!fp.allowsFeature("microphone"))micOK=false}catch(e){}
+if(!micOK){$("rec").hidden=true;rsay("Recording with the microphone works in the installed app. Here, choose a recording instead.")}
+async function startRec(){
+  if(playing)pause();
+  try{if(navigator.audioSession)navigator.audioSession.type="play-and-record"}catch(e){}
+  let stream;
+  try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}
+  catch(e){rsay("Could not use the microphone. Allow microphone access for this page, or choose a recording instead.");return}
+  const chunks=[];recorder=new MediaRecorder(stream);
+  recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+  recorder.onstop=async()=>{
+    stream.getTracks().forEach(t=>t.stop());clearTimeout(recTimer);recorder=null;$("rec").textContent="Record";
+    try{if(navigator.audioSession)navigator.audioSession.type="playback"}catch(e){}
+    loadClip(await new Blob(chunks,{type:chunks[0]?chunks[0].type:""}).arrayBuffer(),"Recorded clip");
+  };
+  recorder.start();$("rec").textContent="Stop";rsay("Recording. It stops by itself after 10 seconds.");
+  recTimer=setTimeout(()=>{if(recorder)recorder.stop()},CLIP_MAX*1000);
+}
+$("rec").addEventListener("click",()=>recorder?recorder.stop():startRec());
+$("clip-file").addEventListener("change",async e=>{const f=e.target.files[0];if(f)loadClip(await f.arrayBuffer(),f.name);e.target.value=""});
+
+function renderSpecSwitch(){$("spec").setAttribute("aria-checked",state.spec);$("sg-live").hidden=!state.spec}
+$("spec").addEventListener("click",()=>{state.spec=!state.spec;renderSpecSwitch();remember();if(state.spec)refreshResearch()});
+renderSpecSwitch();if(state.spec)refreshResearch();
+
+/* ---------- phone horn: view and download the STL files and the printing instructions ---------- */
+const HORN_FILES=[
+  {key:"print",file:"phone_horn_stand_body_print_orientation.stl",label:"Body, on its side for printing"},
+  {key:"body",file:"phone_horn_stand_body.stl",label:"Body, upright"},
+  {key:"base",file:"phone_horn_stand_base.stl",label:"Base"},
+  {key:"doc",file:"PRINTING.md",label:"Printing instructions"}
+];
+const HORN_VIEWS=[["Assembled",["body","base"]],["Body",["body"]],["Base",["base"]],["Body for printing",["print"]]];
+const hornData={};let hornStarted=false,hornDownloads=null,hornShow=null;
+const hsay=t=>{$("hmsg").textContent=t};
+const loadScript=src=>new Promise((res,rej)=>{const s=document.createElement("script");s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s)});
+function parseSTL(buf){
+  const dv=new DataView(buf),n=dv.getUint32(80,true),pos=new Float32Array(n*9);
+  for(let i=0;i<n;i++){const o=84+50*i+12;for(let k=0;k<9;k++)pos[i*9+k]=dv.getFloat32(o+4*k,true)}
+  const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.BufferAttribute(pos,3));g.computeVertexNormals();return g;
+}
+function hornViewer(){
+  const view=$("horn-view");view.textContent="";
+  const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));view.appendChild(renderer.domElement);
+  const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(35,1,1,5000),ctl=new THREE.OrbitControls(cam,renderer.domElement);ctl.enableDamping=true;
+  scene.add(new THREE.HemisphereLight(0xffffff,0x555555,.85));
+  const sun=new THREE.DirectionalLight(0xffffff,.75);sun.position.set(200,400,-300);scene.add(sun);
+  const root=new THREE.Group();root.rotation.x=-Math.PI/2;scene.add(root);   // STL is Z-up in mm
+  const mesh={};
+  [["body",0x73ebc8],["print",0x73ebc8],["base",0x9aa0a8]].forEach(([k,c])=>{
+    mesh[k]=new THREE.Mesh(parseSTL(hornData[k].buf),new THREE.MeshStandardMaterial({color:c,roughness:.65,metalness:.05,side:THREE.DoubleSide}));root.add(mesh[k]);
+  });
+  function resize(){const w=view.clientWidth,h=view.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}
+  new ResizeObserver(resize).observe(view);resize();
+  hornShow=keys=>{
+    for(const k in mesh)mesh[k].visible=keys.includes(k);
+    const box=new THREE.Box3();keys.forEach(k=>box.expandByObject(mesh[k]));
+    const c=box.getCenter(new THREE.Vector3()),r=box.getSize(new THREE.Vector3()).length()/2;
+    ctl.target.copy(c);cam.position.copy(c).add(new THREE.Vector3(.75,.45,-1).normalize().multiplyScalar(r/Math.sin(cam.fov*Math.PI/360)*1.05));
+    cam.near=r/50;cam.far=r*40;cam.updateProjectionMatrix();
+  };
+  (function loop(){requestAnimationFrame(loop);if($("view-horn").hidden)return;ctl.update();renderer.render(scene,cam)})();
+}
+/* Small Markdown subset: headings, bullet lists, tables, paragraphs, **bold** and `code`. The text is this app's own file. */
+function mdToHtml(md){
+  const inline=s=>esc(s).replace(/\*\*(.+?)\*\*/g,"<strong>$1</strong>").replace(/`(.+?)`/g,"<code>$1</code>");
+  const out=[];let list=false,table=false,para=[];
+  const flush=()=>{if(para.length){out.push("<p>"+inline(para.join(" "))+"</p>");para=[]}if(list){out.push("</ul>");list=false}if(table){out.push("</table></div>");table=false}};
+  md.split("\n").forEach(line=>{
+    const l=line.trim();
+    if(!l){flush();return}
+    const hd=l.match(/^(#+)\s+(.*)/);
+    if(hd){flush();out.push(hd[1].length===1?"<h3>"+inline(hd[2])+"</h3>":"<h4>"+inline(hd[2])+"</h4>");return}
+    if(l[0]==="|"){
+      if(/^\|[\s|-]+$/.test(l))return;
+      const cells=l.slice(1,l.endsWith("|")?-1:undefined).split("|").map(c=>c.trim());
+      if(!table){if(para.length||list)flush();out.push('<div class="tbl"><table><tr>'+cells.map(c=>"<th>"+inline(c)+"</th>").join("")+"</tr>");table=true}
+      else out.push("<tr>"+cells.map(c=>"<td>"+inline(c)+"</td>").join("")+"</tr>");
+      return;
+    }
+    if(l.startsWith("- ")){if(para.length||table)flush();if(!list){out.push("<ul>");list=true}out.push("<li>"+inline(l.slice(2))+"</li>");return}
+    if(list||table)flush();para.push(l);
+  });
+  flush();return out.join("");
+}
+async function hornStart(){
+  if(hornStarted)return;hornStarted=true;
+  // In a Claude artifact, files are saved through the downloads capability; elsewhere through a normal download link.
+  try{if(window.claude&&window.claude.use)window.claude.use("downloads").then(d=>{hornDownloads=d||false})}catch(e){}
+  $("horn-parts").innerHTML=HORN_VIEWS.map((v,i)=>'<button type="button" data-i="'+i+'" aria-pressed="'+(i===0)+'">'+v[0]+'</button>').join("");
+  try{
+    // The three STL files travel as base64 inside one JSON file.
+    const [models,doc]=await Promise.all([fetch("horn/models.json").then(r=>{if(!r.ok)throw 0;return r.json()}),fetch("horn/PRINTING.md").then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()})]);
+    for(const k in models){const s=atob(models[k]),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);hornData[k]={buf:u.buffer}}
+    hornData.doc={buf:doc};
+  }catch(e){hornStarted=false;$("horn-view").textContent="Could not load the files.";hsay("The stand files could not be loaded. Check the connection and open this page again.");return}
+  $("horn-files").innerHTML=HORN_FILES.filter(f=>f.key!=="doc").map(f=>'<li><div class="info"><strong>'+f.label+'</strong><small>'+f.file+", "+Math.round(hornData[f.key].buf.byteLength/1024)+
+    ' KB</small></div><button class="btn" type="button" data-dl="'+f.key+'" aria-label="Download '+f.label+'">Download</button></li>').join("");
+  $("horn-doc-body").innerHTML=mdToHtml(new TextDecoder().decode(hornData.doc.buf));
+  try{
+    await loadScript("vendor/three.min.js");                // three.js r128, shipped with the app so it works offline
+    await loadScript("vendor/OrbitControls.js");
+    hornViewer();hornShow(HORN_VIEWS[0][1]);
+  }catch(e){$("horn-view").textContent="The 3D view could not start on this device. The files below can still be downloaded."}
+}
+async function hornSave(key){
+  const f=HORN_FILES.find(x=>x.key===key),blob=new Blob([hornData[key].buf]);
+  if(window.claude&&window.claude.use){
+    if(!hornDownloads){hsay(hornDownloads===false?"Saving files is not available in this view. Open the app in a browser to download them.":"Still getting ready. Try again in a moment.");return}
+    try{await hornDownloads.save({filename:f.file,data:blob});hsay("Saved "+f.file+".")}
+    catch(e){hsay(e&&e.code==="declined"?"Download cancelled.":"Could not save "+f.file+". Open the app in a browser to download it.")}
+    return;
+  }
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=f.file;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),10000);hsay("Downloading "+f.file+".");
+}
+$("horn-open").addEventListener("click",()=>{showTab("horn");hornStart()});
+$("horn-back").addEventListener("click",()=>showTab("research"));
+$("horn-parts").addEventListener("click",e=>{
+  const b=e.target.closest("button");if(!b||!hornShow)return;
+  $("horn-parts").querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b));hornShow(HORN_VIEWS[b.dataset.i][1]);
+});
+$("horn-files").addEventListener("click",e=>{const b=e.target.closest("button[data-dl]");if(b)hornSave(b.dataset.dl)});
+$("horn-doc-btn").addEventListener("click",()=>{
+  if(!hornData.doc)return;
+  const open=$("horn-doc").hidden;$("horn-doc").hidden=!open;$("horn-doc-btn").setAttribute("aria-expanded",open);
+  if(open)$("horn-doc").scrollIntoView({block:"start",behavior:"smooth"});
+});
+$("horn-doc-dl").addEventListener("click",()=>hornSave("doc"));
+
+renderMix();renderPlay();renderSaves();renderTimer();
+try{if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{})}catch(e){}
+</script>
+</body>
+</html>
