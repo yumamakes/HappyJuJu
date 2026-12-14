@@ -69,14 +69,16 @@ h2{font-size:1.5rem;font-weight:800;margin:28px 0 4px;text-wrap:balance}
 .starters button[aria-pressed="true"] span{border-color:var(--accent);color:var(--accent)}
 .starters svg{width:50%;height:50%}
 .starters button:active span{color:var(--accent)}
-.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px 16px;margin-top:12px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px 16px;margin-top:12px}
 .tile{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0}
 .pad{width:100%;aspect-ratio:4/3;max-width:120px;border-radius:20px;border:3px solid transparent;background:var(--tile);
   display:grid;place-items:center;padding:0;transition:background .15s,border-color .15s,color .15s}
 .pad svg{width:44%;height:56%}
 .pad[aria-pressed="true"]{background:var(--tile-on);border-color:var(--accent);color:var(--accent)}
 .lbl{font-size:.82rem;color:var(--muted);text-align:center}
-.tile input{width:84%;max-width:110px;accent-color:var(--accent);visibility:hidden;margin:0;height:22px}
+/* A row keeps room for volume sliders only while one of its three sounds is on. */
+.tile input{width:84%;max-width:110px;accent-color:var(--accent);display:none;visibility:hidden;margin:0;height:22px}
+.tile.rowon input{display:block}
 .tile.on input{visibility:visible}
 .tile.on .lbl{color:var(--ink)}
 </style>
@@ -564,6 +566,10 @@ function renderMix(){
     const id=t.dataset.id,on=id in state.mix;
     t.classList.toggle("on",on);t.querySelector(".pad").setAttribute("aria-pressed",on);
     if(on)t.querySelector("input").value=state.mix[id];
+  });
+  document.querySelectorAll(".grid").forEach(g=>{
+    const tiles=[...g.children];
+    for(let i=0;i<tiles.length;i+=3){const row=tiles.slice(i,i+3),any=row.some(t=>t.classList.contains("on"));row.forEach(t=>t.classList.toggle("rowon",any))}
   });
   const ids=Object.keys(state.mix);
   // A preset counts as in use when the mix holds exactly its sounds (all of its sounds, when combining); volumes may differ.
