@@ -40,11 +40,15 @@ header{display:flex;align-items:center;gap:12px;padding-top:22px;padding-bottom:
 header img{width:44px;height:44px;border-radius:10px;flex:none}
 header h1{font-size:1.35rem;font-weight:600;margin:0}
 header p{margin:0;color:var(--muted);font-size:.85rem}
+header div{flex:1;min-width:0}
+#install{flex:none;padding:8px 14px}
+#install-msg{color:var(--accent);margin-top:4px}
 </style>
 <main id="main">
 <header class="col">
   <img src="icon-192.png" alt="" width="44" height="44">
-  <div><h1>Happy JuJu</h1><p>Layer sounds until chewing and chatter fade into the background.</p></div>
+  <div><h1>Happy JuJu</h1><p>Layer sounds until chewing and chatter fade into the background.</p><p id="install-msg" hidden>In Safari, tap the Share button, then "Add to Home Screen".</p></div>
+  <button class="btn" id="install" type="button" hidden>Install</button>
 </header>
 
 <style>
@@ -844,6 +848,18 @@ $("horn-doc-btn").addEventListener("click",()=>{
   if(open)$("horn-doc").scrollIntoView({block:"start",behavior:"smooth"});
 });
 $("horn-doc-dl").addEventListener("click",()=>hornSave("doc"));
+
+/* install: Chrome and Edge hand over an install prompt; iOS Safari has none, so the button shows the manual steps there */
+let installEvt=null;
+const standalone=window.matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
+window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();installEvt=e;$("install").hidden=false});
+window.addEventListener("appinstalled",()=>{installEvt=null;$("install").hidden=true});
+const iosSafari=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+if(iosSafari&&!standalone&&window.top===window)$("install").hidden=false;
+$("install").addEventListener("click",async()=>{
+  if(installEvt){installEvt.prompt();try{await installEvt.userChoice}catch(e){}installEvt=null;$("install").hidden=true}
+  else $("install-msg").hidden=!$("install-msg").hidden;
+});
 
 renderMix();renderPlay();renderSaves();renderTimer();
 try{if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{})}catch(e){}
