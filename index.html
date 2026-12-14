@@ -36,19 +36,20 @@ button{cursor:pointer}
 
 <style>
 main{flex:1;overflow-y:auto;min-height:0;padding-bottom:20px}
-header{display:flex;align-items:center;gap:12px;padding-top:22px;padding-bottom:6px}
-header img{width:44px;height:44px;border-radius:10px;flex:none}
-header h1{font-size:1.35rem;font-weight:600;margin:0}
-header p{margin:0;color:var(--muted);font-size:.85rem}
+header{display:flex;align-items:center;gap:14px;padding-top:24px;padding-bottom:2px}
+header img{width:56px;height:56px;border-radius:14px;flex:none}
+header h1{font-size:1.6rem;font-weight:600;margin:0;line-height:1.15}
+header p{margin:2px 0 0;color:var(--muted);font-size:.85rem}
 header div{flex:1;min-width:0}
 #install{flex:none;padding:8px 14px}
 #install-msg{color:var(--accent);margin-top:4px}
+#install-msg a{color:inherit}
 </style>
 <main id="main">
 <header class="col">
-  <img src="icon-192.png" alt="" width="44" height="44">
-  <div><h1>Happy JuJu</h1><p>Layer sounds until chewing and chatter fade into the background.</p><p id="install-msg" hidden>In Safari, tap the Share button, then "Add to Home Screen".</p></div>
-  <button class="btn" id="install" type="button" hidden>Install</button>
+  <img src="icon-192.png" alt="" width="56" height="56">
+  <div><h1>Happy JuJu</h1><p>Mask chewing and chatter</p><p id="install-msg" hidden></p></div>
+  <button class="btn" id="install" type="button">Install</button>
 </header>
 
 <style>
@@ -849,16 +850,22 @@ $("horn-doc-btn").addEventListener("click",()=>{
 });
 $("horn-doc-dl").addEventListener("click",()=>hornSave("doc"));
 
-/* install: Chrome and Edge hand over an install prompt; iOS Safari has none, so the button shows the manual steps there */
+/* install: the button is always there until the app is installed. Chrome and Edge hand over an install prompt;
+   everywhere else the button explains the manual steps. */
 let installEvt=null;
 const standalone=window.matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
-window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();installEvt=e;$("install").hidden=false});
-window.addEventListener("appinstalled",()=>{installEvt=null;$("install").hidden=true});
-const iosSafari=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
-if(iosSafari&&!standalone&&window.top===window)$("install").hidden=false;
+const iosDevice=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+let framed=false;try{framed=window.top!==window}catch(e){framed=true}
+if(standalone)$("install").hidden=true;
+window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();installEvt=e});
+window.addEventListener("appinstalled",()=>{installEvt=null;$("install").hidden=true;$("install-msg").hidden=true});
 $("install").addEventListener("click",async()=>{
-  if(installEvt){installEvt.prompt();try{await installEvt.userChoice}catch(e){}installEvt=null;$("install").hidden=true}
-  else $("install-msg").hidden=!$("install-msg").hidden;
+  if(installEvt){installEvt.prompt();try{await installEvt.userChoice}catch(e){}installEvt=null;return}
+  const msg=$("install-msg");
+  if(framed)msg.innerHTML='Installing works from the website, not inside Claude. Open <a href="https://yumamakes.github.io/HappyJuJu/">yumamakes.github.io/HappyJuJu</a> in Chrome or Safari.';
+  else if(iosDevice)msg.textContent='In Safari, tap the Share button, then "Add to Home Screen".';
+  else msg.textContent='Open the browser menu and choose "Install app" or "Add to Home screen". If neither is there, open this page in Chrome.';
+  msg.hidden=!msg.hidden;
 });
 
 renderMix();renderPlay();renderSaves();renderTimer();
