@@ -212,6 +212,12 @@ textarea{width:100%;min-height:84px;font-size:.8rem;font-family:ui-monospace,Men
 .vol{display:flex;align-items:center;gap:10px;margin-top:6px}
 .vol svg{width:26px;height:26px;flex:none}
 .vol input{flex:1;accent-color:var(--ink);height:28px;margin:0}
+#mini-up{display:none}
+.vol #play{margin:0}
+body.mini .mixrow,body.mini nav{display:none}
+body.mini #mini-up{display:grid}
+body.mini .mixbar{padding-bottom:calc(8px + env(safe-area-inset-bottom))}
+body.mini .vol{margin-top:0}
 nav{background:var(--panel);display:flex;justify-content:space-around;flex:none;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
 nav button{flex:1;background:none;border:0;padding:10px 0 9px;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:2px;font-size:.75rem}
 nav svg{width:26px;height:26px}
@@ -224,10 +230,12 @@ nav button[aria-current="page"]{color:var(--accent)}
       <button class="round" id="timer" type="button" aria-label="Sleep timer, off">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4M10 3h4"/></svg><span id="timer-txt"></span>
       </button>
+      <button class="round" id="mini-down" type="button" aria-label="Show less: volume and play only"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 9h12l-6 8z"/></svg></button>
     </div>
     <div class="vol">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.500v5h3.500l4.500 4v-13l-4.500 4zM15.500 9.500a3.500 3.500 0 010 5M18 7a7 7 0 010 10"/></svg>
       <input id="master" type="range" min="0" max="1" step="0.01" aria-label="Overall volume">
+      <button class="round" id="mini-up" type="button" aria-label="Show the full controls"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 15h12l-6-8z"/></svg></button>
     </div>
   </div>
 </div>
@@ -289,7 +297,7 @@ function store(key,val){try{localStorage.setItem(key,JSON.stringify(val))}catch(
 function cleanMix(m){const out={};if(m&&typeof m==="object")for(const id in m)if(BY_ID[id]){const v=+m[id];if(v>=0&&v<=1)out[id]=v}return out}
 
 const last=load(K_LAST,null);
-const state={mix:last?cleanMix(last.mix):{...STARTERS[0].mix},master:last&&last.master>=0&&last.master<=1?last.master:.6,multi:!!(last&&last.multi),spec:!!(last&&last.spec)};
+const state={mix:last?cleanMix(last.mix):{...STARTERS[0].mix},master:last&&last.master>=0&&last.master<=1?last.master:.6,multi:!!(last&&last.multi),spec:!!(last&&last.spec),mini:!!(last&&last.mini)};
 let saves=load(K_SAVES,[]);if(!Array.isArray(saves))saves=[];
 let playing=false,timerEnd=0;
 const TIMER_STEPS=[0,15,30,60];let timerStep=0;
@@ -470,7 +478,7 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden&&playing&&
 /* ---------- interface ---------- */
 const $=id=>document.getElementById(id);
 function say(t){$("msg").textContent=t}
-function remember(){store(K_LAST,{mix:state.mix,master:state.master,multi:state.multi,spec:state.spec})}
+function remember(){store(K_LAST,{mix:state.mix,master:state.master,multi:state.multi,spec:state.spec,mini:state.mini})}
 
 $("starters").innerHTML=STARTERS.map((s,i)=>'<button type="button" data-i="'+i+'"><span>'+svg(s.icon)+'</span>'+s.name+'</button>').join("");
 /* Combine off: a preset replaces the mix. Combine on: a preset adds its sounds, and tapping it again takes them out,
@@ -867,6 +875,15 @@ $("install").addEventListener("click",async()=>{
   else msg.textContent='Open the browser menu and choose "Install app" or "Add to Home screen". If neither is there, open this page in Chrome.';
   msg.hidden=!msg.hidden;
 });
+
+/* minimal bottom bar: only volume and play. The play button moves between the tab bar and the volume row. */
+function renderMini(){
+  document.body.classList.toggle("mini",state.mini);
+  if(state.mini)$("mini-up").before($("play"));else document.querySelector("nav").appendChild($("play"));
+}
+$("mini-down").addEventListener("click",()=>{state.mini=true;renderMini();remember();$("mini-up").focus()});
+$("mini-up").addEventListener("click",()=>{state.mini=false;renderMini();remember();$("mini-down").focus()});
+renderMini();
 
 renderMix();renderPlay();renderSaves();renderTimer();
 try{if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{})}catch(e){}
