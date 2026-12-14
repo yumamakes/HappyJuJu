@@ -38,7 +38,7 @@ button{cursor:pointer}
 main{flex:1;overflow-y:auto;min-height:0;padding-bottom:20px}
 header.col{display:flex;align-items:center;gap:14px;padding-top:16px;padding-bottom:2px}
 header img{width:56px;height:56px;border-radius:14px;flex:none}
-header h1{font-size:1.6rem;font-weight:600;margin:0;line-height:1.15}
+header h1{font-size:1.7rem;font-weight:800;margin:0;line-height:1.15}
 header p{margin:2px 0 0;color:var(--muted);font-size:.85rem}
 header div{flex:1;min-width:0}
 #install{color:var(--accent)}
@@ -53,7 +53,7 @@ header div{flex:1;min-width:0}
 </header>
 
 <style>
-h2{font-size:1.25rem;font-weight:600;margin:26px 0 2px;text-wrap:balance}
+h2{font-size:1.5rem;font-weight:800;margin:28px 0 4px;text-wrap:balance}
 .note{color:var(--muted);font-size:.85rem;margin:0 0 14px;max-width:46ch}
 .phead{display:flex;align-items:center;gap:10px;margin-top:26px}
 .phead h2{margin:0;flex:1}
@@ -64,16 +64,16 @@ h2{font-size:1.25rem;font-weight:600;margin:26px 0 2px;text-wrap:balance}
 .switch[aria-checked="true"]::after{transform:translateX(20px);background:var(--accent-ink)}
 .starters{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-top:12px}
 .starters button{background:none;border:0;padding:0;display:flex;flex-direction:column;align-items:center;gap:5px;font-size:.72rem;line-height:1.2;color:var(--muted);min-width:0}
-.starters span{width:100%;aspect-ratio:1;border-radius:10px;background:var(--tile);color:var(--ink);display:grid;place-items:center;border:3px solid transparent}
+.starters span{width:100%;aspect-ratio:4/3;border-radius:10px;background:var(--tile);color:var(--ink);display:grid;place-items:center;border:3px solid transparent}
 .starters button[aria-pressed="true"]{color:var(--ink)}
 .starters button[aria-pressed="true"] span{border-color:var(--accent);color:var(--accent)}
-.starters svg{width:50%;height:50%}
+.starters svg{width:50%;height:62%}
 .starters button:active span{color:var(--accent)}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px 16px}
 .tile{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0}
-.pad{width:100%;aspect-ratio:1;max-width:120px;border-radius:22px;border:3px solid transparent;background:var(--tile);
+.pad{width:100%;aspect-ratio:4/3;max-width:120px;border-radius:20px;border:3px solid transparent;background:var(--tile);
   display:grid;place-items:center;padding:0;transition:background .15s,border-color .15s,color .15s}
-.pad svg{width:44%;height:44%}
+.pad svg{width:44%;height:56%}
 .pad[aria-pressed="true"]{background:var(--tile-on);border-color:var(--accent);color:var(--accent)}
 .lbl{font-size:.82rem;color:var(--muted);text-align:center}
 .tile input{width:84%;max-width:110px;accent-color:var(--accent);visibility:hidden;margin:0;height:22px}
