@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Happy JuJu sound mixer</title>
-<meta name="claude:search" content="Happy JuJu is a background sound mixer that runs in the browser. Tap tiles to layer steady noise, nature sounds and rhythmic textures, set each one's volume, and save named mixes to load again later. Dark slate screen with mint accents with a three-column grid of sound tiles, a mix bar with play, timer and volume, and a Save/Load tab. A Research tab draws the spectrogram of a recorded or uploaded clip beside the spectrogram of the current mix and marks what the mix leaves exposed. A Phone Horn page shows a 3D-printable phone horn stand with STL downloads and printing instructions. Similar to a white noise or ambient sound app; every sound is generated in the page.">
+<meta name="claude:search" content="Happy JuJu is a background sound mixer that runs in the browser, like a white noise or ambient sound app. Tap tiles to layer generated noise, nature and rhythm sounds, set volumes, use presets and save named mixes. Dark slate screen with mint accents and a three-column tile grid. A Research tab compares the spectrogram of a recorded clip with the mix, a Phone Horn page offers a 3D-printable stand, and a Mika page sets a 24-hour volume curve with a draggable point for each hour.">
 <meta name="theme-color" content="#393d46">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -187,6 +187,41 @@ textarea{width:100%;min-height:84px;font-size:.8rem;font-family:ui-monospace,Men
 .doc th,.doc td{text-align:left;vertical-align:top;padding:6px 8px 6px 0;border-bottom:1px solid var(--line)}
 #hmsg{color:var(--muted);font-size:.85rem;min-height:1.3em;margin:10px 0 0}
 </style>
+<style>
+.mikascroll{overflow-x:auto;background:var(--chip);border-radius:12px;-webkit-overflow-scrolling:touch}
+#mika-svg{display:block;touch-action:pan-x;user-select:none;-webkit-user-select:none}
+#mika-svg .mg{stroke:var(--line);stroke-width:1}
+#mika-svg .mn{stroke:var(--ink);stroke-width:2}
+#mika-svg .mt{fill:var(--muted);font-size:11px;font-family:var(--font)}
+#mika-svg .mt.mid{fill:var(--ink);font-weight:700}
+#mika-svg .ma{fill:var(--accent);opacity:.18}
+#mika-svg .ml{fill:none;stroke:var(--accent);stroke-width:2.5;stroke-linejoin:round}
+#mika-svg .mp{fill:var(--chip);stroke:var(--accent);stroke-width:2.5}
+#mika-status{margin:0 0 10px;font-size:.9rem;color:var(--accent);min-height:1.3em}
+.mikalist{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.mikalist li{display:flex;align-items:center;gap:8px;background:var(--panel);border-radius:12px;padding:8px 12px;font-size:.9rem}
+.mikalist svg{width:22px;height:22px;flex:none}
+.mikalist small{color:var(--muted)}
+.mikalist .empty{background:none;padding:0;color:var(--muted)}
+.mikabtns{margin-top:18px}
+.mikabtns .btn{display:inline-flex;align-items:center;gap:8px;padding:12px 22px}
+.mikabtns svg{width:18px;height:18px}
+#mika-play[aria-pressed="true"]{box-shadow:0 0 0 3px var(--bg),0 0 0 5px var(--accent)}
+</style>
+<section id="view-mika" class="col" hidden>
+  <div class="row" style="margin-top:18px"><button class="btn ghost" id="mika-back" type="button">Back to Sounds</button></div>
+  <h2>Mika</h2>
+  <p class="note">A volume curve for the next 24 hours. While Mika is playing, the volume follows this line and the volume slider is locked. Drag a point up or down to set the volume for that hour; swipe sideways to see the whole day.</p>
+  <p id="mika-status" role="status"></p>
+  <div class="mikascroll" id="mika-scroll"><svg id="mika-svg" role="img" aria-label="Volume curve for the next 24 hours"></svg></div>
+  <h2>Current sounds</h2>
+  <ul class="mikalist" id="mika-sounds"></ul>
+  <div class="row mikabtns">
+    <button class="btn" id="mika-play" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.500v13a1 1 0 001.500.900l10.500-6.500a1 1 0 000-1.800L9.500 4.600A1 1 0 008 5.500z"/></svg>Play</button>
+    <button class="btn ghost" id="mika-stop" type="button"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.500"/></svg>Stop</button>
+  </div>
+</section>
+
 <section id="view-horn" class="col" hidden>
   <div class="row" style="margin-top:18px"><button class="btn ghost" id="horn-back" type="button">Back to Research</button></div>
   <h2>Phone horn stand</h2>
@@ -239,6 +274,10 @@ textarea{width:100%;min-height:84px;font-size:.8rem;font-family:ui-monospace,Men
 .tslot input{position:absolute;left:50%;top:50%;width:270px;height:28px;margin:0;transform:translate(-50%,-50%) rotate(-90deg);accent-color:var(--accent)}
 #timer-ticks{list-style:none;margin:0;padding:8px 0;flex:1;display:flex;flex-direction:column-reverse;justify-content:space-between;font-size:.75rem;color:var(--muted);text-align:left;font-variant-numeric:tabular-nums}
 #timer-ticks li{line-height:1}
+.tsep{border:0;border-top:1px solid var(--line);margin:10px 0 6px}
+.menuitem{display:block;width:100%;background:none;border:0;border-radius:8px;padding:8px 6px;font-weight:600;text-align:center}
+.menuitem:active{background:var(--tile)}
+#master:disabled,#timer-range:disabled{opacity:.45}
 #mini-down{margin-left:-13px}   /* halves the visible space between the timer and the triangle */
 #mini-up{display:none}
 .vol #play{margin:0}
@@ -266,6 +305,8 @@ nav button[aria-current="page"]{color:var(--accent)}
             <div class="tslot"><input id="timer-range" type="range" min="0" max="9" step="1" value="0" aria-label="Sleep timer length"></div>
             <ol id="timer-ticks" aria-hidden="true"></ol>
           </div>
+          <hr class="tsep">
+          <button class="menuitem" id="mika-open" type="button">Mika</button>
         </div>
       </span>
       <button class="round" id="mini-down" type="button" aria-label="Show less: volume and play only"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 9h12l-6 8z"/></svg></button>
@@ -491,7 +532,7 @@ function play(){
   playing=true;
   Promise.resolve(ctx.resume()).catch(()=>{});
   master.gain.cancelScheduledValues(ctx.currentTime);
-  master.gain.setTargetAtTime(curve(state.master),ctx.currentTime,.12);
+  if(mika.on)mikaSchedule(0);else master.gain.setTargetAtTime(curve(state.master),ctx.currentTime,.12);
   sync();renderPlay();mediaSession();
 }
 function pause(fade){
@@ -511,7 +552,11 @@ function mediaSession(){
     navigator.mediaSession.setActionHandler("pause",()=>pause());
   }catch(e){}
 }
-document.addEventListener("visibilitychange",()=>{if(!document.hidden&&playing&&ctx&&ctx.state!=="running")ctx.resume().catch(()=>{})});
+document.addEventListener("visibilitychange",()=>{
+  if(document.hidden||!playing||!ctx)return;
+  if(ctx.state!=="running")Promise.resolve(ctx.resume()).then(()=>mikaSchedule()).catch(()=>{});else mikaSchedule();
+  mikaRender();
+});
 
 /* ---------- interface ---------- */
 const $=id=>document.getElementById(id);
@@ -557,14 +602,14 @@ $("sections").addEventListener("input",e=>{
 $("reset-all").addEventListener("click",()=>{state.mix={};changed()});
 $("chips").addEventListener("click",e=>{const b=e.target.closest("button");if(b){delete state.mix[b.dataset.id];changed()}});
 
-function changed(){renderMix();sync();remember();mediaSession();mixChanged()}
+function changed(){renderMix();sync();remember();mediaSession();mixChanged();mikaSounds()}
 /* Redraw the Research spectrograms shortly after any change to the mix, if that tab is showing. */
 let mixChangeTimer=0;
 function mixChanged(){clearTimeout(mixChangeTimer);mixChangeTimer=setTimeout(()=>{if(specWanted())refreshResearch()},250)}
 const specWanted=()=>!$("view-research").hidden||(!$("view-sounds").hidden&&state.spec);
 function applyMix(mix,masterVol,autoplay){
   state.mix=cleanMix(mix);
-  if(masterVol!=null){state.master=masterVol;$("master").value=masterVol;if(ctx&&playing)master.gain.setTargetAtTime(curve(masterVol),ctx.currentTime,.05)}
+  if(masterVol!=null){state.master=masterVol;if(!mika.on){$("master").value=masterVol;if(ctx&&playing)master.gain.setTargetAtTime(curve(masterVol),ctx.currentTime,.05)}}
   if(autoplay&&!playing)play();
   changed();
 }
@@ -590,9 +635,9 @@ function renderPlay(){
   $("play").innerHTML=playing?'<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4.500" height="14" rx="1"/><rect x="13.500" y="5" width="4.500" height="14" rx="1"/></svg>':'<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.500v13a1 1 0 001.500.900l10.500-6.500a1 1 0 000-1.800L9.500 4.600A1 1 0 008 5.500z"/></svg>';
   $("play").setAttribute("aria-label",playing?"Pause":"Play");
 }
-$("play").addEventListener("click",()=>playing?pause():play());
+$("play").addEventListener("click",()=>{playing?pause():play();mikaState()});
 $("master").value=state.master;
-$("master").addEventListener("input",e=>{state.master=+e.target.value;if(ctx&&playing)master.gain.setTargetAtTime(curve(state.master),ctx.currentTime,.03);remember()});
+$("master").addEventListener("input",e=>{if(mika.on)return;state.master=+e.target.value;if(ctx&&playing)master.gain.setTargetAtTime(curve(state.master),ctx.currentTime,.03);remember()});
 
 /* sleep timer: Off, 15, 30, 60 minutes, then a slow fade out */
 const timerLabel=m=>m?m+" min":"Off";
@@ -607,7 +652,9 @@ document.addEventListener("pointerdown",e=>{if(!$("timer-pop").hidden&&!e.target
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("timer-pop").hidden){timerPop(false);$("timer").focus()}});
 function renderTimer(){
   const left=timerEnd?Math.max(0,Math.ceil((timerEnd-Date.now())/1000)):0;
-  $("timer").classList.toggle("on",!!timerEnd);
+  $("timer").classList.toggle("on",!!timerEnd||mika.on);
+  $("timer-range").disabled=mika.on;
+  if(mika.on){$("timer-txt").textContent="Mika";$("timer").setAttribute("aria-label","Timer off. Mika is controlling the volume");return}
   const pad=n=>String(n).padStart(2,"0");
   $("timer-txt").textContent=!timerEnd?"":left>=3600?Math.floor(left/3600)+"h "+pad(Math.floor(left%3600/60)):Math.floor(left/60)+":"+pad(left%60);
   $("timer").setAttribute("aria-label","Sleep timer, "+(timerEnd?Math.ceil(left/60)+" minutes left":"off"));
@@ -618,11 +665,107 @@ setInterval(()=>{
   renderTimer();
 },1000);
 
+/* ---------- Mika: a 24-hour volume curve that owns the output volume while it is playing ----------
+   One control point per clock hour (0:00 to 23:00), joined by a closed Catmull-Rom spline, so the same curve repeats
+   every day. The page shows it from now to 24 hours ahead. While Mika is on, the master gain is scheduled on the audio
+   clock for the next 24 hours (a point every 5 minutes), so it keeps following the curve with the screen off. */
+const K_MIKA="quiet-table-mika-v1";
+const MIKA_DEFAULT=[.45,.4,.35,.35,.35,.4,.5,.55,.5,.5,.5,.5,.5,.5,.5,.5,.5,.5,.5,.5,.5,.55,.6,.55];
+const mika={on:false,pts:MIKA_DEFAULT.slice()};
+{const s=load(K_MIKA,null);if(Array.isArray(s)&&s.length===24&&s.every(v=>typeof v==="number"&&v>=0&&v<=1))mika.pts=s}
+function mikaAt(ms){
+  const d=new Date(ms),hh=d.getHours()+d.getMinutes()/60+d.getSeconds()/3600,i=Math.floor(hh),t=hh-i,p=k=>mika.pts[(i+k+24)%24];
+  const p0=p(-1),p1=p(0),p2=p(1),p3=p(2);
+  return Math.max(0,Math.min(1,.5*(2*p1+(p2-p0)*t+(2*p0-5*p1+4*p2-p3)*t*t+(3*p1-p0-3*p2+p3)*t*t*t)));
+}
+/* `from` is the gain to start at: 0 when playback starts, the slider's gain when Mika takes over mid-play. */
+function mikaSchedule(from){
+  if(!ctx||!playing||!mika.on)return;
+  const g=master.gain,t0=ctx.currentTime,now=Date.now();
+  g.cancelScheduledValues(t0);
+  g.setValueAtTime(from==null?curve(mikaAt(now)):from,t0);
+  g.linearRampToValueAtTime(curve(mikaAt(now+1000)),t0+1);
+  for(let k=1;k<=288;k++)g.linearRampToValueAtTime(curve(mikaAt(now+k*300000)),t0+k*300);
+}
+const M={HW:46,L:40,R:18,T:14,PH:170,B:30};M.W=M.L+24*M.HW+M.R;M.H=M.T+M.PH+M.B;
+function mikaRender(){
+  if($("view-mika").hidden)return;
+  const now=Date.now(),d=new Date(now),frac=d.getMinutes()/60+d.getSeconds()/3600,h0=d.getHours();
+  const X=th=>M.L+th*M.HW,Y=v=>M.T+(1-v)*M.PH,svgEl=$("mika-svg");
+  svgEl.setAttribute("width",M.W);svgEl.setAttribute("height",M.H);svgEl.setAttribute("viewBox","0 0 "+M.W+" "+M.H);
+  let s="",dots="",path="";
+  [[1,"100%"],[.5,"50%"],[0,"0"]].forEach(([v,t])=>{s+='<line class="mg" x1="'+M.L+'" x2="'+X(24)+'" y1="'+Y(v)+'" y2="'+Y(v)+'"/><text class="mt" x="'+(M.L-6)+'" y="'+(Y(v)+4)+'" text-anchor="end">'+t+'</text>'});
+  for(let k=0;k<24;k++){
+    const th=k+1-frac,hr=(h0+1+k)%24,x=X(th).toFixed(1);
+    s+='<line class="mg" x1="'+x+'" x2="'+x+'" y1="'+M.T+'" y2="'+(M.T+M.PH)+'"/>';
+    if(th>.75)s+='<text class="mt'+(hr?"":" mid")+'" x="'+x+'" y="'+(M.H-10)+'" text-anchor="middle">'+hr+':00</text>';
+    dots+='<circle class="mp" cx="'+x+'" cy="'+Y(mika.pts[hr]).toFixed(1)+'" r="7"/>';
+  }
+  for(let i=0;i<=144;i++)path+=(i?"L":"M")+X(i/6).toFixed(1)+" "+Y(mikaAt(now+i*600000)).toFixed(1);
+  s+='<path class="ma" d="'+path+"L"+X(24)+" "+Y(0)+"L"+X(0)+" "+Y(0)+'Z"/><path class="ml" d="'+path+'"/>'+dots;
+  s+='<line class="mn" x1="'+X(0)+'" x2="'+X(0)+'" y1="'+M.T+'" y2="'+(M.T+M.PH)+'"/><text class="mt mid" x="'+X(0)+'" y="'+(M.H-10)+'" text-anchor="middle">Now</text>';
+  svgEl.innerHTML=s;
+}
+function mikaSounds(){
+  const ids=Object.keys(state.mix);
+  $("mika-sounds").innerHTML=ids.length?ids.map(id=>"<li>"+svg(BY_ID[id].icon)+BY_ID[id].name+" <small>"+Math.round(state.mix[id]*100)+"%</small></li>").join("")
+    :'<li class="empty">No sounds selected. Pick some on the Sounds tab; they join in as soon as you tap them.</li>';
+}
+function mikaState(){
+  const v=mikaAt(Date.now());
+  $("mika-play").setAttribute("aria-pressed",mika.on);
+  $("mika-status").textContent=mika.on?(playing?"Mika is on. Volume now "+Math.round(v*100)+"%.":"Mika is on, paused. Press play to continue."):"Mika is off. The volume slider is in control.";
+  $("master").disabled=mika.on;$("master").value=mika.on?v:state.master;
+  renderTimer();
+}
+function mikaStart(){
+  const was=playing;mika.on=true;
+  timerEnd=0;$("timer-range").value=0;$("timer-val").textContent="Off";
+  if(was)mikaSchedule(curve(state.master));else play();
+  mikaState();
+}
+function mikaStop(){
+  if(mika.on){mika.on=false;pause()}
+  mikaState();
+}
+$("mika-open").addEventListener("click",()=>{
+  timerEnd=0;$("timer-range").value=0;$("timer-val").textContent="Off";renderTimer();     // Mika replaces the timer
+  timerPop(false);showTab("mika");mikaRender();mikaSounds();mikaState();$("mika-scroll").scrollLeft=0;
+});
+$("mika-back").addEventListener("click",()=>showTab("sounds"));
+$("mika-play").addEventListener("click",()=>{if(mika.on&&!playing)play();else if(!mika.on)mikaStart();mikaState()});
+$("mika-stop").addEventListener("click",mikaStop);
+/* Editing: a vertical drag (or a tap) in an hour's column sets that hour. Sideways swipes scroll the timeline instead. */
+{
+  let drag=null;
+  const svgEl=$("mika-svg");
+  const setFrom=e=>{
+    const r=svgEl.getBoundingClientRect();
+    mika.pts[drag.hr]=Math.max(0,Math.min(1,1-(e.clientY-r.top-M.T)/M.PH));
+    mikaRender();mikaSchedule();mikaState();
+  };
+  svgEl.addEventListener("pointerdown",e=>{
+    const r=svgEl.getBoundingClientRect(),d=new Date(),frac=d.getMinutes()/60+d.getSeconds()/3600;
+    const k=Math.max(0,Math.min(23,Math.round((e.clientX-r.left-M.L)/M.HW-(1-frac))));
+    drag={hr:(d.getHours()+1+k)%24,y:e.clientY,moved:false};
+    try{svgEl.setPointerCapture(e.pointerId)}catch(err){}
+  });
+  svgEl.addEventListener("pointermove",e=>{if(!drag)return;if(!drag.moved&&Math.abs(e.clientY-drag.y)<5)return;drag.moved=true;setFrom(e)});
+  svgEl.addEventListener("pointerup",e=>{if(!drag)return;setFrom(e);drag=null;store(K_MIKA,mika.pts)});
+  svgEl.addEventListener("pointercancel",()=>{if(drag&&drag.moved)store(K_MIKA,mika.pts);drag=null});
+}
+let mikaTick=0;
+setInterval(()=>{
+  if(!mika.on&&$("view-mika").hidden)return;
+  mikaState();
+  if(++mikaTick%60===0){mikaSchedule();mikaRender()}      // once a minute: slide the timeline and renew the 24-hour schedule
+},1000);
+
 /* tabs */
 const TABS=["sounds","research","saved"];
 function showTab(name){
-  const tab=name==="horn"?"research":name;                 // the horn page lives under Research
-  TABS.concat("horn").forEach(t=>{$("view-"+t).hidden=t!==name});
+  const tab=name==="horn"?"research":name;                 // the horn page lives under Research; Mika belongs to no tab
+  TABS.concat("horn","mika").forEach(t=>{$("view-"+t).hidden=t!==name});
   TABS.forEach(t=>{if(t===tab)$("tab-"+t).setAttribute("aria-current","page");else $("tab-"+t).removeAttribute("aria-current")});
   $("main").scrollTop=0;
   $("specrow").hidden=name!=="sounds";
