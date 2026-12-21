@@ -202,7 +202,10 @@ textarea{width:100%;min-height:84px;font-size:.8rem;font-family:ui-monospace,Men
 #mika-svg .ma{fill:var(--accent);opacity:.18}
 #mika-svg .ml{fill:none;stroke:var(--accent);stroke-width:2.5;stroke-linejoin:round}
 #mika-svg .mp{fill:var(--chip);stroke:var(--accent);stroke-width:2.5}
-#mika-status{margin:0 0 10px;font-size:.9rem;color:var(--accent);min-height:1.3em}
+#mika-note-btn{width:36px;height:36px;color:var(--muted)}
+#mika-note-btn svg{width:24px;height:24px}
+#mika-note{margin-top:2px}
+#mika-status{margin:6px 0 10px;font-size:.9rem;color:var(--accent);min-height:1.3em}
 .mikalist{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
 .mikalist li{display:flex;align-items:center;gap:8px;background:var(--panel);border-radius:12px;padding:8px 12px;font-size:.9rem}
 .mikalist svg{width:22px;height:22px;flex:none}
@@ -215,8 +218,10 @@ textarea{width:100%;min-height:84px;font-size:.8rem;font-family:ui-monospace,Men
 </style>
 <section id="view-mika" class="col" hidden>
   <div class="row" style="margin-top:18px"><button class="btn ghost" id="mika-back" type="button">Back to Sounds</button></div>
-  <h2>Mika</h2>
-  <p class="note">A volume curve for the next 24 hours. While Mika is playing, the volume follows this line and the volume slider is locked. Drag a point up or down to set the volume for that hour; use the bar under the graph to move through the day.</p>
+  <div class="phead"><h2 style="flex:none">Mika</h2>
+    <button class="round" id="mika-note-btn" type="button" aria-expanded="true" aria-controls="mika-note" aria-label="Hide the description"></button>
+  </div>
+  <p class="note" id="mika-note">A volume curve for the next 24 hours. While Mika is playing, the volume follows this line and the volume slider is locked. Drag a point up or down to set the volume for that hour; use the bar under the graph to move through the day.</p>
   <p id="mika-status" role="status"></p>
   <div class="mikascroll" id="mika-scroll"><svg id="mika-svg" role="img" aria-label="Volume curve for the next 24 hours"></svg></div>
   <div class="mikatrack" id="mika-track"><div class="mikatab" id="mika-tab" role="slider" tabindex="0" aria-label="Scroll the timeline" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i><i></i><i></i></div></div>
@@ -382,7 +387,7 @@ function store(key,val){try{localStorage.setItem(key,JSON.stringify(val))}catch(
 function cleanMix(m){const out={};if(m&&typeof m==="object")for(const id in m)if(BY_ID[id]){const v=+m[id];if(v>=0&&v<=1)out[id]=v}return out}
 
 const last=load(K_LAST,null);
-const state={mix:last?cleanMix(last.mix):{...STARTERS[0].mix},master:last&&last.master>=0&&last.master<=1?last.master:.6,multi:!!(last&&last.multi),spec:!!(last&&last.spec),mini:!!(last&&last.mini),pin:!!(last&&last.pin)};
+const state={mix:last?cleanMix(last.mix):{...STARTERS[0].mix},master:last&&last.master>=0&&last.master<=1?last.master:.6,multi:!!(last&&last.multi),spec:!!(last&&last.spec),mini:!!(last&&last.mini),pin:!!(last&&last.pin),mikaNote:!(last&&last.mikaNote===false)};
 let saves=load(K_SAVES,[]);if(!Array.isArray(saves))saves=[];
 let playing=false,timerEnd=0;
 const TIMER_STEPS=[0,5,10,15,20,30,45,60,120,500];   // minutes; 0 is off
@@ -567,7 +572,7 @@ document.addEventListener("visibilitychange",()=>{
 /* ---------- interface ---------- */
 const $=id=>document.getElementById(id);
 function say(t){$("msg").textContent=t}
-function remember(){store(K_LAST,{mix:state.mix,master:state.master,multi:state.multi,spec:state.spec,mini:state.mini,pin:state.pin})}
+function remember(){store(K_LAST,{mix:state.mix,master:state.master,multi:state.multi,spec:state.spec,mini:state.mini,pin:state.pin,mikaNote:state.mikaNote})}
 
 $("starters").innerHTML=STARTERS.map((s,i)=>'<button type="button" data-i="'+i+'"><span>'+svg(s.icon)+'</span>'+s.name+'</button>').join("");
 /* Combine off: a preset replaces the mix. Combine on: a preset adds its sounds, and tapping it again takes them out,
@@ -787,6 +792,13 @@ $("mika-stop").addEventListener("click",mikaStop);
   sc.addEventListener("scroll",window.mikaTabSync);
   window.addEventListener("resize",window.mikaTabSync);
 }
+function renderMikaNote(){
+  const b=$("mika-note-btn");$("mika-note").hidden=!state.mikaNote;b.setAttribute("aria-expanded",state.mikaNote);
+  b.setAttribute("aria-label",state.mikaNote?"Hide the description":"Show the description");
+  b.innerHTML='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="'+(state.mikaNote?"M6 15h12l-6-8z":"M6 9h12l-6 8z")+'"/></svg>';   // up to minimize, down to show
+}
+$("mika-note-btn").addEventListener("click",()=>{state.mikaNote=!state.mikaNote;renderMikaNote();remember()});
+renderMikaNote();
 let mikaTick=0;
 setInterval(()=>{
   if(!mika.on&&$("view-mika").hidden)return;
