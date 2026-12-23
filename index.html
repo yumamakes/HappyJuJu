@@ -401,9 +401,39 @@ function ensureCtx(){
   ctx=new (window.AudioContext||window.webkitAudioContext)();
   try{if(navigator.audioSession)navigator.audioSession.type="playback"}catch(e){}
   master=ctx.createGain();master.gain.value=0;
-  const lim=ctx.createDynamicsCompressor();
+  lim=ctx.createDynamicsCompressor();
   lim.threshold.value=-8;lim.knee.value=6;lim.ratio.value=12;lim.attack.value=.005;lim.release.value=.2;
-  master.connect(lim);lim.connect(ctx.destination);
+  master.connect(lim);
+  /* Screen-off playback. Phones keep a page's sound going with the display off only while it is playing through a
+     media element, so the mix is sent out through an <audio> element instead of straight to the speakers. A second,
+     silent looping element gives the phone an ordinary audio file to show in its media controls. */
+  try{const dest=ctx.createMediaStreamDestination();lim.connect(dest);outEl=new Audio();outEl.srcObject=dest.stream;keepAlive(outEl)}
+  catch(e){outEl=null;lim.connect(ctx.destination)}
+  try{keepEl=new Audio(silentWavUrl());keepEl.loop=true;keepAlive(keepEl)}catch(e){keepEl=null}
+  ctx.onstatechange=()=>{if(playing&&ctx.state!=="running")Promise.resolve(ctx.resume()).catch(()=>{})};
+}
+let lim=null,outEl=null,keepEl=null;
+/* If the phone pauses an element while the app still means to play (an interruption, a route change), start it again. */
+function keepAlive(el){el.addEventListener("pause",()=>{if(playing)setTimeout(()=>{if(playing)el.play().catch(()=>{})},300)})}
+function silentWavUrl(){                                     // 10 seconds of silence: 8 kHz, mono, 8-bit
+  const n=80000,b=new Uint8Array(44+n),v=new DataView(b.buffer),w=(o,s)=>{for(let i=0;i<s.length;i++)b[o+i]=s.charCodeAt(i)};
+  w(0,"RIFF");v.setUint32(4,36+n,true);w(8,"WAVEfmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+  v.setUint32(24,8000,true);v.setUint32(28,8000,true);v.setUint16(32,1,true);v.setUint16(34,8,true);w(36,"data");v.setUint32(40,n,true);b.fill(128,44);
+  return URL.createObjectURL(new Blob([b],{type:"audio/wav"}));
+}
+function startElements(){
+  if(outEl)outEl.play().catch(e=>{
+    if(!e||(e.name!=="NotAllowedError"&&e.name!=="NotSupportedError"))return;
+    try{lim.connect(ctx.destination)}catch(err){}outEl=null;              // this browser will not play the stream: use the speakers directly
+  });
+  if(keepEl)keepEl.play().catch(()=>{});
+}
+/* Slider volume. With a sleep timer set, its fade-out is also scheduled on the audio clock, so it happens with the screen off. */
+function applyVolume(tc){
+  if(!ctx||!playing||mika.on)return;
+  const g=master.gain,t0=ctx.currentTime,v=curve(state.master);
+  g.cancelScheduledValues(t0);g.setTargetAtTime(v,t0,tc);
+  if(timerEnd){const te=t0+(timerEnd-Date.now())/1000;if(te-8>t0+1){g.setValueAtTime(v,te-8);g.linearRampToValueAtTime(0,te)}}
 }
 function noiseBuf(ac,kind,secs){
   const sr=ac.sampleRate,n=Math.floor(sr*secs),f=Math.floor(sr*.5),d=new Float32Array(n+f);
@@ -542,8 +572,9 @@ function play(){
   try{ensureCtx()}catch(e){say("This browser cannot play generated audio.");return}
   playing=true;
   Promise.resolve(ctx.resume()).catch(()=>{});
+  startElements();
   master.gain.cancelScheduledValues(ctx.currentTime);
-  if(mika.on)mikaSchedule(0);else master.gain.setTargetAtTime(curve(state.master),ctx.currentTime,.12);
+  if(mika.on)mikaSchedule(0);else applyVolume(.12);
   sync();renderPlay();mediaSession();
 }
 function pause(fade){
@@ -551,7 +582,7 @@ function pause(fade){
   playing=false;
   master.gain.cancelScheduledValues(ctx.currentTime);
   master.gain.setTargetAtTime(0,ctx.currentTime,fade||.08);
-  setTimeout(()=>{if(!playing)ctx.suspend().catch(()=>{})},(fade||.08)*5000);
+  setTimeout(()=>{if(playing)return;ctx.suspend().catch(()=>{});if(outEl)outEl.pause();if(keepEl)keepEl.pause()},(fade||.08)*5000);
   renderPlay();mediaSession();
 }
 function mediaSession(){
@@ -620,7 +651,7 @@ function mixChanged(){clearTimeout(mixChangeTimer);mixChangeTimer=setTimeout(()=
 const specWanted=()=>!$("view-research").hidden||(!$("view-sounds").hidden&&state.spec);
 function applyMix(mix,masterVol,autoplay){
   state.mix=cleanMix(mix);
-  if(masterVol!=null){state.master=masterVol;if(!mika.on){$("master").value=masterVol;if(ctx&&playing)master.gain.setTargetAtTime(curve(masterVol),ctx.currentTime,.05)}}
+  if(masterVol!=null){state.master=masterVol;if(!mika.on){$("master").value=masterVol;applyVolume(.05)}}
   if(autoplay&&!playing)play();
   changed();
 }
@@ -648,7 +679,7 @@ function renderPlay(){
 }
 $("play").addEventListener("click",()=>{playing?pause():play();mikaState()});
 $("master").value=state.master;
-$("master").addEventListener("input",e=>{if(mika.on)return;state.master=+e.target.value;if(ctx&&playing)master.gain.setTargetAtTime(curve(state.master),ctx.currentTime,.03);remember()});
+$("master").addEventListener("input",e=>{if(mika.on)return;state.master=+e.target.value;applyVolume(.03);remember()});
 
 /* sleep timer: Off, 15, 30, 60 minutes, then a slow fade out */
 const timerLabel=m=>m?m+" min":"Off";
@@ -657,7 +688,7 @@ function timerPop(open){$("timer-pop").hidden=!open;$("timer").setAttribute("ari
 $("timer").addEventListener("click",()=>timerPop($("timer-pop").hidden));
 $("timer-range").addEventListener("input",e=>{
   const m=TIMER_STEPS[+e.target.value];
-  timerEnd=m?Date.now()+m*60000:0;$("timer-val").textContent=timerLabel(m);renderTimer();
+  timerEnd=m?Date.now()+m*60000:0;$("timer-val").textContent=timerLabel(m);renderTimer();applyVolume(.05);
 });
 document.addEventListener("pointerdown",e=>{if(!$("timer-pop").hidden&&!e.target.closest(".timerwrap"))timerPop(false)});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("timer-pop").hidden){timerPop(false);$("timer").focus()}});
